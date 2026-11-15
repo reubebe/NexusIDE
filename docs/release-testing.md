@@ -38,6 +38,24 @@ Receipt fields include `schemaVersion`, `suite`, artifact digests, source revisi
 
 ## Clean-device acceptance matrix
 
+### Portable runner (no developer tools required)
+
+The packaged app includes `scripts/verify-clean-device.js` and `scripts/verify-installed-desktop.command`. Copy the command file alongside the DMG and its build report for the tester. First perform the normal download, quarantine and Finder launch checks below. Then quit the app and run this in Terminal, replacing the paths with the actual files:
+
+```sh
+/bin/bash '/path/to/verify-installed-desktop.command' \
+  '/Applications/NexusIDE.app' \
+  '/path/to/NexusIDE-0.4.0-arm64.json' \
+  '/path/to/NexusIDE-0.4.0-arm64.dmg' \
+  '/path/to/new-device-receipt.json'
+```
+
+The command verifies the installed signature, uses its bundled Node with a scrubbed environment, and exercises the existing isolated lifecycle checks. It requires neither system Node nor npm, Python, Homebrew, Xcode, sudo or provider credentials. Use a new output filename for each run; existing receipts are never overwritten. It does not change Gatekeeper, quarantine metadata, system permissions, installed apps or user projects.
+
+The receipt adds OS/build, admin-group membership, presence of selected developer-tool paths, quarantine-attribute presence and the actual Gatekeeper assessment exit code. A missing quarantine attribute is recorded as unknown, since absence does not establish the file's download history. Known-path inspection cannot prove all developer tools are absent. Gatekeeper acceptance is distinct from observing first Finder launch. `verified` covers automated lifecycle checks only; `cleanMachineVerified` and `releaseCertified` remain false until independent manual evidence is reviewed. For an ad-hoc build, Gatekeeper rejection is expected and must not be bypassed to manufacture acceptance.
+
+Attach the completed matrix below and the [accessibility checklist](accessibility-testing.md) to this receipt. No runner can establish that its own host is a fresh device.
+
 For an additional **developer-machine offline** rehearsal, run `npm run verify:offline-desktop` after packaging. It reuses the lifecycle checks above in a macOS kernel sandbox, proves external networking is denied while loopback works, and saves `.nexus/verification/offline-desktop.json`. Its subprocesses retain the existing isolated data/HOME and system-only PATH. It does not change system network/security settings. Its `cleanMachineVerified` and `releaseCertified` flags remain false. This complements the clean-device matrix below; it does not substitute for it.
 
 Use a physical Mac or a fresh macOS VM snapshot that has never launched this app/version. A second account on the development Mac helps with user-state testing but does not clear OS-level caches or establish a clean machine. Record the device/VM identifier without personal identifiers, OS build, native CPU architecture, artifact SHA-256, app version, source revision, tester, UTC time and expected versus actual result.

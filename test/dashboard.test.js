@@ -84,6 +84,10 @@ test('dashboard runs a provider tool cycle, approves once, and rejects stale fil
   const renderCache = await fetch(origin + '/render-cache.js');
   assert.equal(renderCache.status, 200);
   assert.match(await renderCache.text(), /renderWhenChanged/);
+  const approvalsModule = await fetch(origin + '/approvals.js');
+  assert.equal(approvalsModule.status, 200);
+  assert.match(approvalsModule.headers.get('content-type'), /javascript/);
+  assert.match(await approvalsModule.text(), /createApprovalView/);
 });
 
 

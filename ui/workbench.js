@@ -44,32 +44,42 @@ export function createWorkbench({ showTab, titles }) {
   theme.addEventListener('change', () => { applyTheme(); try { localStorage.setItem('nexus-theme', theme.value); } catch {} });
   systemTheme.addEventListener('change', applyTheme); applyTheme();
   const dialog = document.createElement('dialog');
-  dialog.className = 'command-palette'; dialog.setAttribute('aria-labelledby', 'command-title');
+  dialog.id = 'command-palette'; dialog.className = 'command-palette'; dialog.setAttribute('aria-labelledby', 'command-title');
   const heading = document.createElement('h2'); heading.id = 'command-title'; heading.textContent = 'Go to…';
   const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Search workspaces';
   search.setAttribute('aria-label', 'Search commands'); search.setAttribute('aria-controls', 'command-results');
   const results = document.createElement('div'); results.id = 'command-results';
-  const close = document.createElement('button'); close.textContent = 'Close'; close.onclick = () => dialog.close();
+  const resultStatus = document.createElement('p'); resultStatus.id = 'command-status'; resultStatus.className = 'helper'; resultStatus.setAttribute('role', 'status');
+  search.setAttribute('aria-describedby', resultStatus.id);
+  let returnFocus;
+  const dismiss = (target = returnFocus) => { dialog.close(); if (target?.isConnected) target.focus(); };
+  const close = document.createElement('button'); close.textContent = 'Close'; close.onclick = () => dismiss();
   const commands = Object.entries(titles).map(([id, label]) => ({ id, label }));
   function render() {
     results.replaceChildren();
     for (const command of commandMatches(commands, search.value)) {
       const button = document.createElement('button'); button.textContent = command.label;
-      button.onclick = () => { dialog.close(); showTab(command.id); document.getElementById(command.id)?.querySelector('h1')?.focus(); };
+      button.onclick = () => { showTab(command.id); dismiss(document.getElementById(command.id)?.querySelector('h1')); };
       results.append(button);
     }
     if (!results.children.length) { const p = document.createElement('p'); p.textContent = 'No matching workspace.'; results.append(p); }
+    const count = results.querySelectorAll('button').length;
+    resultStatus.textContent = `${count} matching workspace${count === 1 ? '' : 's'}. Use arrow keys to choose, Enter to open, or Escape to close.`;
   }
   search.oninput = render;
   dialog.addEventListener('keydown', event => {
+    // WKWebView does not consistently perform the browser's default dialog
+    // cancellation, particularly when its search field owns keyboard focus.
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); return; }
     const buttons = [...results.querySelectorAll('button')], current = buttons.indexOf(document.activeElement);
     if (event.key === 'ArrowDown') { event.preventDefault(); buttons[Math.min(current + 1, buttons.length - 1)]?.focus(); }
     if (event.key === 'ArrowUp') { event.preventDefault(); if (current <= 0) search.focus(); else buttons[current - 1]?.focus(); }
     if (event.key === 'Enter' && document.activeElement === search) { event.preventDefault(); buttons[0]?.click(); }
   });
-  dialog.append(heading, search, results, close); document.body.append(dialog);
-  const open = () => { if (dialog.open) return; search.value = ''; render(); dialog.showModal(); search.focus(); };
-  const trigger = document.createElement('button'); trigger.textContent = 'Go to…'; trigger.title = 'Search workspaces (⌘K / Ctrl+K)'; trigger.onclick = open;
+  dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  dialog.append(heading, search, resultStatus, results, close); document.body.append(dialog);
+  const open = (opener = document.activeElement) => { if (dialog.open) return; returnFocus = opener === document.body ? trigger : opener; search.value = ''; render(); dialog.showModal(); search.focus(); };
+  const trigger = document.createElement('button'); trigger.id = 'command-trigger'; trigger.textContent = 'Go to…'; trigger.title = 'Search workspaces (⌘K / Ctrl+K)'; trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-controls', dialog.id); trigger.onclick = () => open(trigger);
   document.querySelector('.breadcrumb').append(trigger);
   document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); open(); } });
   for (const h of document.querySelectorAll('.tab h1')) h.tabIndex = -1;

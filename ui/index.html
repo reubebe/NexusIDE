@@ -43,6 +43,7 @@
 
   <main class="wrap" id="main-content" tabindex="-1">
     <div id="notice" role="status"></div>
+    <div class="approval-notification"><p id="approval-status" role="status" aria-atomic="true"></p><button id="review-approvals" type="button" hidden>Review approvals</button></div>
     <section id="studio" class="tab" hidden>
       <header class="page-heading"><h1>Studio</h1><p>Edit local images, assemble video clips and create page layouts. Every export preserves its sources and records its recipe.</p></header>
       <button id="studio-refresh">Refresh assets and jobs</button> <button id="studio-probe">Check installed engines</button><p id="studio-engines" class="helper">FFmpeg is required for image and video edits. Engine availability is checked on request.</p>
@@ -82,7 +83,7 @@
           </section>
           <section class="workflow-section activity-section">
             <header class="section-heading"><span>02</span><div><h2>Task activity</h2><p>Follow model requests, tool use, approvals, and the final response.</p></div><button id="cancel" class="text-button">Cancel task</button></header>
-            <p id="task-status" class="task-status" role="status" aria-atomic="true">Ready to start</p>
+            <p id="task-status" class="task-status" role="status" aria-atomic="true" tabindex="-1">Ready to start</p>
             <p id="task-evidence" class="helper">Tool results and validation evidence will appear as the task runs.</p>
             <ol id="activity-timeline" class="activity-timeline" aria-label="Recent task activity"></ol>
             <details class="activity-details"><summary>Full activity and model responses</summary><pre id="activity">Ready. Start an offline task to explore the workspace.</pre></details>

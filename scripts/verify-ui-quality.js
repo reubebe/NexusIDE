@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/server.js';
 import { installAgent, defaults } from '../src/agents.js';
 import { createVisualArtifact } from '../src/artifacts.js';
+import { checkAccessibility } from './accessibility-checks.js';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const output = path.join(repository, '.nexus/verification/ui-quality');
@@ -33,7 +34,8 @@ async function evaluate(expression) {
 async function until(expression) {
   const end = Date.now() + 12000;
   while (Date.now() < end) { if (await evaluate(expression)) return; await pause(100); }
-  throw new Error('Dashboard did not reach the expected state.');
+  const context = await evaluate(`({notice:document.getElementById('notice')?.textContent,status:document.getElementById('task-status')?.textContent,focus:document.activeElement?.id})`);
+  throw new Error(`Dashboard did not reach: ${expression}. ${JSON.stringify(context)}`);
 }
 
 // Runs within the controlled synthetic browser page; never opens private user tabs.
@@ -88,6 +90,7 @@ try {
   await send('Page.navigate', { url: server.url });
   await until('Boolean(document.querySelector("#stats .stat"))');
   const tabs = await evaluate('[...document.querySelectorAll("[data-tab]")].map(e=>e.dataset.tab)');
+  if (!process.argv.includes('--accessibility-only')) {
   for (const theme of receipt.themes) {
     await evaluate(`document.getElementById('theme-choice').value = '${theme}'; document.getElementById('theme-choice').dispatchEvent(new Event('change'))`);
     await until(`document.documentElement.dataset.theme === '${theme}'`);
@@ -140,6 +143,9 @@ try {
   if (receipt.keyboardFocus.tab !== tabs[1] || receipt.keyboardFocus.outline === 'none' || receipt.keyboardFocus.width < 1) receipt.failures.push({ issues: ['Keyboard tab movement or visible focus failed'] });
   const finalTabs = await evaluate('[...document.querySelectorAll("[data-tab]")].map(e=>e.dataset.tab)');
   if (JSON.stringify(finalTabs) !== JSON.stringify(tabs)) receipt.failures.push({ issues: ['Navigation controls changed during audit'] });
+  }
+  receipt.accessibilityChecks = [];
+  await checkAccessibility({ evaluate, send, until, root, checks: receipt.accessibilityChecks });
   receipt.verified = receipt.failures.length === 0 && receipt.browserErrors.length === 0;
   if (!receipt.verified) process.exitCode = 1;
 } catch (error) { receipt.error = error.message; process.exitCode = 1; }
@@ -149,4 +155,4 @@ finally {
   await server?.close(); await mkdir(output, { recursive: true });
   await writeFile(path.join(output, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n'); await rm(base, { recursive: true, force: true });
 }
-console.log(JSON.stringify({ verified: receipt.verified, checks: receipt.checks.length, failures: receipt.failures, browserErrors: receipt.browserErrors, error: receipt.error, receipt: path.join(output, 'receipt.json') }, null, 2));
+console.log(JSON.stringify({ verified: receipt.verified, layoutChecks: receipt.checks.length, accessibilityChecks: receipt.accessibilityChecks, failures: receipt.failures, browserErrors: receipt.browserErrors, error: receipt.error, receipt: path.join(output, 'receipt.json') }, null, 2));

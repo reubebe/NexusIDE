@@ -207,6 +207,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Keyboard users must be able to reach navigation and approval buttons
+        // without changing the machine-wide keyboard navigation preference.
+        configuration.preferences.tabFocusesLinks = true
         web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
         web.uiDelegate = self

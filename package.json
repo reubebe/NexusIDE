@@ -15,6 +15,9 @@
     "scripts/verify-local-model.js",
     "scripts/verify-agent-quality.js",
     "scripts/verify-offline-desktop.js",
+    "scripts/verify-clean-device.js",
+    "scripts/verify-installed-desktop.command",
+    "scripts/accessibility-checks.js",
     "scripts/verify-development.js",
     "scripts/verify-sandbox.js",
     "scripts/verify-vscode.js",
@@ -65,6 +68,7 @@
     "release:notarize": "node scripts/notarize-desktop.js",
     "verify:release": "node scripts/verify-release.js",
     "verify:offline-desktop": "node scripts/verify-offline-desktop.js",
+    "verify:accessibility": "node scripts/verify-ui-quality.js --accessibility-only",
     "verify:agent-quality": "node scripts/verify-agent-quality.js",
     "verify:pilot": "node scripts/verify-pilot.js"
   },

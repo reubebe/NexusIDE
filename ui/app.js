@@ -1,4 +1,5 @@
 import { createWorkbench, taskActivity } from './workbench.js';
+import { createApprovalView } from './approvals.js';
 import { createFoundry } from './foundry.js';
 import { createCoordination } from './coordination.js';
 import { createStudio } from './studio.js';
@@ -94,6 +95,12 @@ function showTab(tab) {
 }
 for (const button of document.querySelectorAll('[data-tab]')) button.onclick = () => showTab(button.dataset.tab);
 createWorkbench({ showTab, titles });
+const renderApprovals = createApprovalView({
+  container: $('approvals'), summary: $('approval-status'), review: $('review-approvals'),
+  showWorkspace: () => showTab('workspace'), fallback: $('task-status'),
+  decide: async (id, allow) => { await api('approval', 'POST', { id, allow }); await refresh(); },
+  notice: message => { $('notice').textContent = message; },
+});
 const terminalView = createTerminalView({ api, notice: message => { $('notice').textContent = message; } });
 const foundry = createFoundry({api,notice:message=>{$('notice').textContent=message;}});
 const coordination = createCoordination({api,openRun:async id=>{const run=await api('runs/'+encodeURIComponent(id));selectedRun=run;$('transcript').textContent=JSON.stringify(run,null,2);renderDistillButton();showTab('history');},notice:message=>{$('notice').textContent=message;},handoff:task=>{$('task').value=task;showTab('workspace');$('task').focus();}});
@@ -189,10 +196,7 @@ function render() {
   }
   $('run-form').querySelector('[type="submit"]').disabled = state.jobs.some(j => j.status === 'running');
   planButton.disabled = state.jobs.some(j => j.status === 'running');
-  const nextApprovalsKey = JSON.stringify(state.approvals);
-  renderWhenChanged($('approvals'), nextApprovalsKey, () => {
-    $('approvals').replaceChildren(...state.approvals.map(a => { const panel = node('article', undefined, 'panel approval'); panel.append(node('h3', 'Your approval is needed'), node('pre', JSON.stringify(a.request, null, 2))); for (const [label, allow] of [['Approve', true], ['Decline', false]]) { const b = node('button', label); b.onclick = action(async () => { await api('approval', 'POST', { id: a.id, allow }); await refresh(); }); panel.append(b); } return panel; }));
-  });
+  renderApprovals(state.approvals);
   const memoryJobKey = JSON.stringify(state.jobs.map(j => [j.id, j.status]));
   if (memoryLoaded && lastMemoryJobKey && memoryJobKey !== lastMemoryJobKey && !$('memory').hidden) action(() => refreshDrafts())();
   lastMemoryJobKey = memoryJobKey;
