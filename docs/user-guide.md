@@ -1839,7 +1839,7 @@ In **Skill Foundry → Find and combine published skills**, search by task keywo
 
 ### Workbench keyboard navigation
 
-Use **Go to…**, **⌘K** on macOS or **Ctrl+K** elsewhere to search workspace names. Arrow keys move through results, Enter opens the selection and Escape closes the dialog. Focus moves to the chosen workspace heading. In **Project files**, the keyboard-accessible **File list width** slider changes the split on wide screens and remembers the value for that local dashboard port. Narrow screens retain a single column. This does not add LSP/DAP or certify compatibility with an external editor.
+Use **Go to…**, **⌘K** on macOS or **Ctrl+K** elsewhere to search workspace names. Arrow keys move through results, Enter opens the selection and Escape closes the dialog and returns focus to the control that opened it. Focus moves to the chosen workspace heading. In **Project files**, the keyboard-accessible **File list width** slider changes the split on wide screens and remembers the value for that local dashboard port. Narrow screens retain a single column. This does not add LSP/DAP or certify compatibility with an external editor.
 
 Astryx was assessed before distribution as a reference for consistent controls, themes and accessibility testing. It is not bundled: its React 19 frontend requirements would require a separate migration. See the [pinned assessment and decision](astryx-assessment.md).
 
@@ -1849,3 +1849,12 @@ Astryx was assessed before distribution as a reference for consistent controls, 
 The Workspace timeline separates tool attempts, successful returns, failures and denied approvals. Expand **Full activity and model responses** for the underlying output. A finished execution still needs result review; it is not proof that the requested outcome passed independent tests. A failed or denied action prevents successful final status until the same action succeeds. An alternative approach with different arguments remains unresolved automatically: inspect the output and start a continuation when appropriate.
 
 Use **Theme** beside the workspace breadcrumb to choose System, Dark or Light. The choice is stored locally in the browser profile. All existing workspaces remain available in the grouped navigation and the **Go to…** command palette.
+
+
+### Review approvals from any workspace
+
+When an agent needs a decision, a pending-approval count and **Review** button appear above the workspaces. New requests do not move focus away from what you are doing. Select **Review** to open Workspace and focus the first request heading. Read the requested operation and its arguments; use Tab to reach **Approve** or **Decline**. Approving authorizes that request only and does not expand the agent's permissions.
+
+After the focused request is resolved or removed, focus moves to the next request heading, or to task status when none remain. A declined action must not execute. Inspect the activity timeline for the actual result; declining a required action can leave the run failed. Use the run's cancellation control to stop execution rather than approving an action you do not want.
+
+Native macOS keyboard and approval interactions have been checked. Full VoiceOver speech and navigation testing remains incomplete; see the [accessibility testing checklist](accessibility-testing.md) for the remaining checks.
