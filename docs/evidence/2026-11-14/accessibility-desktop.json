@@ -1,0 +1,220 @@
+{
+  "at": "2026-11-15T01:08:53.119Z",
+  "sourceRevision": "26a4888dbcd7ded0bfaf1df904b2794d31fa5cd5",
+  "artifact": {
+    "builtAt": "2026-11-15T01:03:37.967Z",
+    "version": "0.4.0",
+    "arch": "arm64",
+    "dmgSha256": "8c4b6d252d7e3a8a2a092c14e90576a7125820a33f9ec70a293485bb897093ed",
+    "sourceDirty": true,
+    "signing": "ad-hoc",
+    "notarized": false
+  },
+  "tests": {
+    "passed": 522,
+    "skipped": 1,
+    "failed": 0
+  },
+  "browser": {
+    "verified": true,
+    "layoutChecks": 112,
+    "accessibilityChecks": [
+      "palette-keyboard-dismissal-and-focus-return",
+      "palette-filter-selection-and-destination-focus",
+      "approval-arrivals-preserve-focus-and-pending-decisions-submit-once",
+      "real-runtime-approval-decline-status-and-side-effects",
+      "real-runtime-approval-approve-status-and-side-effects",
+      "real-runtime-approval-cancel-status-and-side-effects"
+    ],
+    "failures": [],
+    "errors": []
+  },
+  "bundle": {
+    "verified": true,
+    "checks": [
+      "relocated-signature-valid",
+      "native-provider-credential-allowlist",
+      "native-numbered-provider-credential-allowlist",
+      "native-owned-bundled-bootstrap",
+      "native-shutdown-closes-service",
+      "bundled-cli-demo",
+      "persisted-sqlite-history",
+      "bundled-visual-guide-and-brand",
+      "bundled-provider-picker-all-eight-keys",
+      "bundled-provider-picker-numbered-accounts",
+      "bundled-provider-selection-without-secret-persistence",
+      "bundled-versioned-memory-and-fts",
+      "bundled-reviewable-offline-distillation",
+      "relocated-authenticated-dashboard",
+      "bundled-native-pty",
+      "parent-eof-shutdown",
+      "separate-private-app-data"
+    ]
+  },
+  "offline": {
+    "verified": true,
+    "checks": [
+      {
+        "name": "artifact-metadata-and-digests",
+        "status": "passed"
+      },
+      {
+        "name": "macos-native-architecture",
+        "status": "passed"
+      },
+      {
+        "name": "disk-image-integrity",
+        "status": "passed"
+      },
+      {
+        "name": "application-code-signature",
+        "status": "passed"
+      },
+      {
+        "name": "read-only-disk-image-install-source",
+        "status": "passed"
+      },
+      {
+        "name": "install-copy-and-native-bootstrap",
+        "status": "passed"
+      },
+      {
+        "name": "relaunch-preserves-project-history-and-agents",
+        "status": "passed"
+      },
+      {
+        "name": "app-replacement-preserves-state",
+        "status": "passed"
+      },
+      {
+        "name": "uninstall-app-retains-project-and-application-data",
+        "status": "passed"
+      },
+      {
+        "name": "restore-app-and-reopen-retained-data",
+        "status": "passed"
+      },
+      {
+        "name": "closed-state-backup-and-separate-location-restore",
+        "status": "passed"
+      },
+      {
+        "name": "isolated-install-lifecycle",
+        "status": "passed"
+      },
+      {
+        "name": "disk-image-detached",
+        "status": "passed"
+      }
+    ],
+    "networkIsolation": {
+      "mechanism": "macOS sandbox-exec inherited by child processes",
+      "externalProbe": "EPERM",
+      "loopbackProbe": "passed",
+      "profile": "(version 1)(allow default)(deny network*)(allow network-outbound (remote ip \"localhost:*\"))(allow network-inbound (local ip \"localhost:*\"))(allow network-bind (local ip \"localhost:*\"))"
+    }
+  },
+  "portableRunner": {
+    "verified": true,
+    "checks": [
+      {
+        "name": "artifact-metadata-and-digests",
+        "status": "passed"
+      },
+      {
+        "name": "macos-native-architecture",
+        "status": "passed"
+      },
+      {
+        "name": "disk-image-integrity",
+        "status": "passed"
+      },
+      {
+        "name": "application-code-signature",
+        "status": "passed"
+      },
+      {
+        "name": "read-only-disk-image-install-source",
+        "status": "passed"
+      },
+      {
+        "name": "install-copy-and-native-bootstrap",
+        "status": "passed"
+      },
+      {
+        "name": "relaunch-preserves-project-history-and-agents",
+        "status": "passed"
+      },
+      {
+        "name": "app-replacement-preserves-state",
+        "status": "passed"
+      },
+      {
+        "name": "uninstall-app-retains-project-and-application-data",
+        "status": "passed"
+      },
+      {
+        "name": "restore-app-and-reopen-retained-data",
+        "status": "passed"
+      },
+      {
+        "name": "closed-state-backup-and-separate-location-restore",
+        "status": "passed"
+      },
+      {
+        "name": "isolated-install-lifecycle",
+        "status": "passed"
+      },
+      {
+        "name": "disk-image-detached",
+        "status": "passed"
+      }
+    ],
+    "deviceObservation": {
+      "os": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+      "accountIsAdmin": true,
+      "developerToolsAtKnownLocations": [
+        "/usr/local/bin/node",
+        "/opt/homebrew/bin/brew",
+        "/Library/Developer/CommandLineTools",
+        "/Applications/Xcode.app"
+      ],
+      "developerToolsAbsentVerified": false,
+      "dmgQuarantineAttributePresent": null,
+      "gatekeeperAssessment": {
+        "exitCode": 3,
+        "stopped": null,
+        "accepted": false
+      },
+      "firstFinderLaunchVerified": false
+    }
+  },
+  "installed": {
+    "verified": true,
+    "at": "2026-11-15T01:08:09.594Z",
+    "checks": [
+      "installed-signature-and-manifest",
+      "installed-native-bootstrap",
+      "owned-process-and-endpoint-closed",
+      "installed-executable-matches-build"
+    ],
+    "executableSha256": "aa75ecd99cfbc93c3e467cb8d1a06a0bd2c5b8989423c2db8119636885ac683c"
+  },
+  "native": {
+    "keyboardPaletteDismissal": "passed",
+    "paletteOpenerFocus": "passed",
+    "keyboardTaskEntry": "passed",
+    "approvalTabOrder": "passed",
+    "approvalDeclineOutcome": "failed run with one denied tool",
+    "approvalAcceptOutcome": "completed run with one completed tool and matching fixture file",
+    "screenshots": "Observed in the native automation session; not exported",
+    "voiceOverEnabledObserved": true,
+    "voiceOverCaptionInspection": "blocked: two automation timeouts",
+    "voiceOverSpeechVerified": false,
+    "voiceOverFinalSetting": "off (original value)",
+    "fullVoiceOverAcceptance": false
+  },
+  "cleanMachineVerified": false,
+  "releaseCertified": false,
+  "independentEnvironment": "User confirmed neither a separate Mac nor fresh macOS VM is available."
+}

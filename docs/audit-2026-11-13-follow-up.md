@@ -1,5 +1,7 @@
 # Core validation follow-up, 2026-11-13
 
+The [November 14 accessibility follow-up](audit-2026-11-14-accessibility.md) records subsequent native keyboard fixes, approval accessibility, rebuilt artifacts and remaining independent-device/VoiceOver gates.
+
 This continues the [November 12 audit](audit-2026-11-12.md) from `bcddb1c`; it does not replace its baseline or turn its unperformed checks into passes. The original video-file changes remain untouched. No dependency, model, optional runtime or paid inference was added.
 
 ## Execution boundaries corrected
