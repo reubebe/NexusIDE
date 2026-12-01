@@ -2,6 +2,7 @@ const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const execFile = require('node:util').promisify(require('node:child_process').execFile);
+const { ChatView } = require('./chat.cjs');
 // The installed desktop app carries its own Node runtime and command line, so
 // the extension works without settings when NexusIDE is in Applications.
 // Explicit settings still take precedence.
@@ -13,6 +14,12 @@ async function runtime(settings) {
   if (!cli && process.platform === 'darwin' && await exists(BUNDLED.cli) && await exists(BUNDLED.node)) { cli = BUNDLED.cli; node = node || BUNDLED.node; }
   if (!cli || !path.isAbsolute(cli)) throw new Error('Install NexusIDE in Applications, or set the NexusIDE CLI Path in user settings.');
   return { cli, node: node || 'node' };
+}
+// Set a folder up the way the desktop app does when it opens one.
+async function setUpFolder(folder) {
+  const { cli, node } = await runtime(vscode.workspace.getConfiguration('nexuside'));
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Setting up ${folder.name} for NexusIDE…` },
+    () => execFile(node, [cli, 'init'], { cwd: folder.uri.fsPath, timeout: 120000 }));
 }
 function activate(context) {
   async function chooseFolder() {
@@ -42,10 +49,7 @@ function activate(context) {
     try { files = await fs.readdir(agents); }
     catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      // Set the folder up first, as the desktop app does when it opens a folder.
-      const { cli, node } = await runtime(vscode.workspace.getConfiguration('nexuside'));
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Setting up ${folder.name} for NexusIDE…` },
-        () => execFile(node, [cli, 'init'], { cwd: folder.uri.fsPath, timeout: 120000 }));
+      await setUpFolder(folder);
       files = await fs.readdir(agents);
     }
     const available = files.filter(f => /^[a-z][a-z0-9-]*\.json$/.test(f)).map(f => f.slice(0, -5));
@@ -54,5 +58,13 @@ function activate(context) {
     const task = typeof request.task === 'string' ? request.task : await vscode.window.showInputBox({ prompt: 'What should this agent do?', ignoreFocusOut: true });
     if (task?.trim()) await launch('run', [agent, task, ...(request.demo === true ? ['--demo'] : [])], folder);
   });
+  const chat = new ChatView({ context, runtime: () => runtime(vscode.workspace.getConfiguration('nexuside')), setUp: setUpFolder });
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider('nexuside.chat', chat, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => chat.reset()),
+    chat,
+  );
+  register('nexuside.openChat', () => vscode.commands.executeCommand('nexuside.chat.focus'));
+  return { chat };
 }
 module.exports = { activate };

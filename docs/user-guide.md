@@ -1525,7 +1525,7 @@ The repository includes a thin extension at `extensions/vscode`:
    `npx @vscode/vsce package --skip-license --allow-missing-repository` (the extension
    has no license file or repository field, and these flags let packaging go ahead),
    then in VS Code or Cursor choose **Extensions › … › Install from VSIX** (or run
-   `code --install-extension nexuside-bridge-0.3.3.vsix`). For development, open the
+   `code --install-extension nexuside-bridge-0.4.0.vsix`). For development, open the
    folder and press **F5** instead.
 2. With NexusIDE installed in Applications, no settings are needed: the extension uses
    the app's bundled Node runtime and command line. For a source checkout, set the
@@ -1539,16 +1539,21 @@ The repository includes a thin extension at `extensions/vscode`:
 ```
 
 3. Open the intended trusted project folder.
-4. Use the Command Palette: **NexusIDE: Initialize Project**, **NexusIDE: Run
+4. To chat, click the NexusIDE icon in the activity bar (or run **NexusIDE: Open
+   Chat**), pick an agent and type. Replies stream in, follow-ups continue the
+   conversation, and a file change waits for **Allow once** or **Decline** in the
+   panel. The chat uses the same `nexus acp` bridge as Zed, so agents can't run
+   shell commands from the editor.
+5. Use the Command Palette: **NexusIDE: Initialize Project**, **NexusIDE: Run
    Agent**, or **NexusIDE: Start Dashboard**. **Run Agent** sets up a folder that
    has no NexusIDE agents yet, as the desktop app does, so Initialize is optional.
-5. Review the CLI task and approvals in the integrated terminal. The tab stays open
+6. Review the CLI task and approvals in the integrated terminal. The tab stays open
    after the command finishes, so you can read the result; press any key to close it.
 
 Windows paths can use forward slashes in JSON, for example
 `C:/Program Files/nodejs/node.exe`. Launch the editor from the environment with
-your keys when using inherited exports. The extension is a source/development
-launcher, not a claim of a published Marketplace package or inline chat editor.
+your keys when using inherited exports. The extension isn't published on the
+Marketplace; install it from the VSIX as above.
 See [extension instructions](../extensions/vscode/README.md).
 
 ### 13.3 Zed Agent Client Protocol

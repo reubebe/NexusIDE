@@ -1,8 +1,8 @@
 {
   "name": "nexuside-bridge",
   "displayName": "NexusIDE",
-  "description": "Run your NexusIDE agents from VS Code's integrated terminal.",
-  "version": "0.3.3",
+  "description": "Chat with your NexusIDE agents in VS Code, and run them from the integrated terminal.",
+  "version": "0.4.0",
   "publisher": "nexuside-local",
   "engines": {
     "vscode": "^1.90.0"
@@ -19,6 +19,10 @@
   "contributes": {
     "commands": [
       {
+        "command": "nexuside.openChat",
+        "title": "NexusIDE: Open Chat"
+      },
+      {
         "command": "nexuside.runAgent",
         "title": "NexusIDE: Run Agent"
       },
@@ -31,6 +35,24 @@
         "title": "NexusIDE: Initialize Project"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "nexuside",
+          "title": "NexusIDE",
+          "icon": "media/nexus-mono.svg"
+        }
+      ]
+    },
+    "views": {
+      "nexuside": [
+        {
+          "type": "webview",
+          "id": "nexuside.chat",
+          "name": "Chat"
+        }
+      ]
+    },
     "configuration": {
       "title": "NexusIDE",
       "properties": {

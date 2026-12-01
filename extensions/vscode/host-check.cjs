@@ -52,11 +52,25 @@ exports.run = async () => {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.ok(completed, 'Run Agent command must complete a real CLI demo run.');
+    // The chat view's script runs under its content policy, and a conversation
+    // streams through the same bridge Zed uses (scripted replies in this check).
+    const chat = extension.exports.chat;
+    chat.demo = true;
+    await vscode.commands.executeCommand('nexuside.openChat');
+    await Promise.race([chat.ready, new Promise((_, reject) => setTimeout(() => reject(new Error('The chat view did not load.')), 20000))]);
+    const seen = [];
+    chat.listeners.add(message => seen.push(message));
+    await chat.send('Reply with the synthetic chat verification.');
+    assert.ok(seen.some(message => message.type === 'chunk' && message.text), `The chat must stream a reply: ${JSON.stringify(seen.filter(message => message.type === 'error'))}`);
+    assert.ok(seen.some(message => message.type === 'turnEnd' && message.stopReason === 'end_turn'), 'The chat turn must finish.');
+    await chat.setAgent('reviewer');
+    assert.equal(chat.agent, 'reviewer', 'The chat must switch agents.');
     report.verified = true;
-    report.checks = ['extension-activation', 'commands-registered', 'run-agent-sets-up-new-folder', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history'];
+    report.checks = ['extension-activation', 'commands-registered', 'run-agent-sets-up-new-folder', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history', 'chat-view-loads', 'chat-streams-reply', 'chat-switches-agent'];
   } catch (error) { report.error = error.message; throw error; }
   finally {
     for (const terminal of vscode.window.terminals) terminal.dispose();
+    vscode.extensions.getExtension('nexuside-local.nexuside-bridge')?.exports?.chat?.dispose();
     await fs.writeFile(process.env.NEXUS_VERIFY_RESULT, JSON.stringify(report));
   }
 };

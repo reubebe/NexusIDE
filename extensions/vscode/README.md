@@ -1,4 +1,6 @@
-# NexusIDE VS Code launcher
+# NexusIDE for VS Code
+
+**Chat:** click the NexusIDE icon in the activity bar, or run **NexusIDE: Open Chat**. Pick an agent and type; the reply streams in, and follow-up messages continue the conversation. A file change shows an approval card with **Allow once** and **Decline**. **New chat** starts over. The chat runs through `nexus acp`, the same bridge Zed uses, so model routes, saved runs and approvals are NexusIDE's own; agents can't run shell commands from the editor. The first message in a folder that isn't set up sets it up.
 
 With NexusIDE installed in Applications, the extension needs no settings: it runs the app's bundled Node runtime and command line. To use a source checkout instead, set `nexuside.cliPath` (and optionally `nexuside.nodePath`) in **user settings**. Install it permanently by packaging a VSIX (`npx @vscode/vsce package --skip-license --allow-missing-repository`; the extension has no license file or repository field, and these flags let packaging go ahead without them) and choosing **Extensions › … › Install from VSIX**, or press F5 in this folder for a development host.
 
