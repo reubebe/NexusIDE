@@ -24,6 +24,15 @@ exports.run = async () => {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.equal(agent?.name, 'architect', 'Initialize command must run the real CLI in the terminal.');
+    // The tab stays open after the command finishes, so its output can be read,
+    // and a key press closes it.
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const tab = vscode.window.terminals.find(terminal => terminal.name === 'NexusIDE' && !terminal.exitStatus);
+    assert.ok(tab, 'The NexusIDE tab must stay open after the command finishes.');
+    const closed = new Promise(resolve => { const watch = vscode.window.onDidCloseTerminal(terminal => { if (terminal === tab) { watch.dispose(); resolve(terminal.exitStatus); } }); });
+    tab.sendText('x', false);
+    const exit = await Promise.race([closed, new Promise(resolve => setTimeout(() => resolve(null), 5000))]);
+    assert.equal(exit?.code, 0, 'A key press must close the NexusIDE tab.');
     await vscode.commands.executeCommand('nexuside.runAgent', { agent: 'architect', task: 'Reply with the synthetic VS Code host verification.', demo: true });
     const settings = vscode.workspace.getConfiguration('nexuside');
     const stateModule = pathToFileURL(path.join(path.dirname(settings.get('cliPath')), 'state.js')).href;
@@ -41,7 +50,7 @@ exports.run = async () => {
     }
     assert.ok(completed, 'Run Agent command must complete a real CLI demo run.');
     report.verified = true;
-    report.checks = ['extension-activation', 'commands-registered', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'interactive-run-agent-command', 'persisted-run-history'];
+    report.checks = ['extension-activation', 'commands-registered', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history'];
   } catch (error) { report.error = error.message; throw error; }
   finally {
     for (const terminal of vscode.window.terminals) terminal.dispose();

@@ -2,7 +2,7 @@
   "name": "nexuside-bridge",
   "displayName": "NexusIDE",
   "description": "Run your NexusIDE agents from VS Code's integrated terminal.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "nexuside-local",
   "engines": {
     "vscode": "^1.90.0"

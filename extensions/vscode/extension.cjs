@@ -24,7 +24,9 @@ function activate(context) {
     if (!folder) return;
     const settings = vscode.workspace.getConfiguration('nexuside');
     const { cli, node } = await runtime(settings);
-    const terminal = vscode.window.createTerminal({ name: 'NexusIDE', cwd: folder.uri.fsPath, shellPath: node, shellArgs: [cli, command, ...args] });
+    // keep-open.cjs runs the command line and keeps the tab open once it finishes,
+    // because VS Code closes an extension's terminal as soon as its program exits.
+    const terminal = vscode.window.createTerminal({ name: 'NexusIDE', cwd: folder.uri.fsPath, shellPath: node, shellArgs: [path.join(context.extensionPath, 'keep-open.cjs'), node, cli, command, ...args] });
     terminal.show();
   }
   const register = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, async (...args) => { try { await fn(...args); } catch (e) { vscode.window.showErrorMessage(e.message); } }));
