@@ -108,6 +108,8 @@ function showTab(tab) {
   $('page-title').textContent = titles[tab];
   $('app-shell').dataset.view = tab;
   shell?.viewChanged(tab);
+  // Whether replies are live depends on the view, so the status bar follows it.
+  if (state) shell?.updateStatus({ state, config: projectConfig, demo: currentDemo() });
   saveUiState({ lastView: tab });
   if (tab === 'home') { home?.show(); loadProjectConfig(); }
   if (tab === 'settings') loadProjectConfig();
@@ -181,6 +183,8 @@ function currentDemo() {
   const view = $('app-shell').dataset.view;
   return view === 'chat' ? $('chat-demo').checked : view === 'workspace' ? $('demo').checked : view === 'home' ? $('home-demo').checked : undefined;
 }
+// The status bar says whether replies are live, so it follows the demo switches at once.
+for (const id of ['chat-demo', 'demo', 'home-demo']) document.getElementById(id)?.addEventListener('change', () => { if (state) shell?.updateStatus({ state, config: projectConfig, demo: currentDemo() }); });
 function renderInspector(job, activity) {
   $('inspector-job-status').textContent = job ? `${activity.status}${job.team ? ` · ${job.team.name}` : ''}` : 'No task has run in this session.';
   renderWhenChanged($('inspector-events'), JSON.stringify(activity.actions), () => $('inspector-events').replaceChildren(...activity.actions.slice(-8).map(item => {

@@ -7,7 +7,7 @@
   const log = $('log'), input = $('input'), form = $('composer'), agentSelect = $('agent');
   const sendButton = $('send'), stopButton = $('stop'), newButton = $('new-chat'), status = $('status'), notice = $('notice');
   const agentForm = $('agent-form'), agentButton = $('new-agent'), agentStatus = $('agent-form-status');
-  let reply = null, busy = false, folder;
+  let reply = null, replyAgent = 'Agent', busy = false, folder;
 
   const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   function show(node) {
@@ -87,9 +87,10 @@
     switch (data?.type) {
       case 'state': return applyState(data);
       case 'status': status.textContent = data.text || ''; return;
-      case 'turnStart': reply = message('agent typing', '', data.agent || 'Agent'); return;
+      case 'turnStart': replyAgent = data.agent || 'Agent'; reply = message('agent typing', '', replyAgent); return;
       case 'chunk': {
-        if (!reply) reply = message('agent', '', 'Agent');
+        // Text after an approval starts a new bubble below it, so the conversation reads in order.
+        if (!reply) reply = message('agent', '', replyAgent);
         const stick = nearBottom();
         reply.querySelector('.body').textContent += data.text;
         if (stick) log.scrollTop = log.scrollHeight;
@@ -112,7 +113,9 @@
         if (data.action === 'dashboard') item.append(button('Start the dashboard to connect a model', () => vscode.postMessage({ type: 'openDashboard' }), 'secondary'));
         return;
       }
-      case 'permission': return permission(data);
+      case 'permission':
+        if (reply) { if (reply.querySelector('.body').textContent) reply.classList.remove('typing'); else reply.remove(); reply = null; }
+        return permission(data);
       case 'permissionClosed': return permissionClosed(data);
       case 'cleared': return welcome();
       case 'agentCreated':

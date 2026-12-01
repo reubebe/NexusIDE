@@ -6,6 +6,7 @@ Conversation-first workspace, built on the existing runtime. Evidence and test r
 
 ### Added
 
+- The GitHub social preview (`ui/brand/nexus-social-preview.png`) shows the app in the Graphite theme: an agent asking to use an MCP tool, with the tagline and repository link.
 - **Desktop-style workspace.** A collapsible sidebar groups every view into seven areas (Home, Conversations, Projects, Agents & teams, Tasks & runs, Knowledge, Tools) with Settings at the bottom and recent conversations in between. An inspector shows approval requests with their exact scope, the current task's recorded events, the running team's step states and project context. A status bar shows the runtime, project, model route, offline-demo state and waiting approvals. The sidebar, inspector and a terminal dock resize by pointer or keyboard, and focus mode hides the side panels. Below 900 and 1,180 pixels the sidebar and inspector become drawers.
 - **Home.** One composer starts a conversation with an agent or runs a saved team. Home lists recent conversations, runs and (in the desktop app) projects, and a first-run checklist checks real configuration.
 - **Eight themes** (Nexus Midnight, Nordic Light, Graphite, Ocean, Forest, Warm Paper, Aurora, High Contrast) built from semantic tokens, plus System, adjustable text size (14 to 18 px), reduced motion and terminal colours. A test checks WCAG 2.2 AA contrast for every theme's colour pairs.
@@ -50,6 +51,9 @@ Conversation-first workspace, built on the existing runtime. Evidence and test r
 
 ### Fixed
 
+- The VS Code and Cursor chat put an agent's words in one bubble above the approval cards that came before them, so the answer could sit above the requests. Replies now continue below each approval and read in order (extension 0.5.1).
+- The app's live conversation still showed the internal MCP alias because the chat's event filter dropped the new label. The status bar now also follows view changes and the offline-demo switches, so it no longer says "Offline demo" while replies are live.
+- The UI audit could fail while deleting its temporary browser folder as Chrome closed; it now retries the removal.
 - MCP tools showed their internal alias (such as `mcp_everything_1`) in the chat, editors and run records; they now show the server and tool, such as `everything/get-sum`. Approval headings for MCP connections and calls read in words in the chat, Action review and editors, and the connection request names the program it starts. The status bar showed "No default model route" right after launch until the next refresh.
 - Keys saved in the Keychain from Connections reached only the desktop app and `nexus serve`, so a cloud key saved in the app failed from Zed, the VS Code launcher or a terminal run. Every command that can call a model now loads them. A key already exported in the shell still takes precedence.
 - VS Code closed the launcher's terminal tab as soon as a command finished, so an agent's answer disappeared the moment it printed. The tab now stays open with a short note on how the command ended, and any key closes it.

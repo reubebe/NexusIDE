@@ -30,8 +30,8 @@ const threadTranscripts = thread => thread.turns.flatMap(t => (t.evidence || [])
   .map(e => ({ id: e.transcript.id, title: e.title || e.url, url: e.url, segments: e.transcript.segments }))).slice(-10);
 
 const compact = event => {
-  const { type, sequence, at, name, step, model, provider, outcome, allowed, action, target, status, callId, requiresApproval, granted } = event;
-  const out = { type, sequence, at, ...(name ? { name } : {}), ...(step ? { step } : {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(outcome ? { outcome } : {}),
+  const { type, sequence, at, name, label, step, model, provider, outcome, allowed, action, target, status, callId, requiresApproval, granted } = event;
+  const out = { type, sequence, at, ...(name ? { name } : {}), ...(label ? { label: String(label).slice(0, 200) } : {}), ...(step ? { step } : {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(outcome ? { outcome } : {}),
     ...(allowed !== undefined ? { allowed } : {}), ...(action ? { action } : {}), ...(target ? { target: String(target).slice(0, 500) } : {}), ...(status ? { status } : {}), ...(callId ? { callId } : {}),
     ...(requiresApproval !== undefined ? { requiresApproval } : {}), ...(granted !== undefined ? { granted } : {}) };
   if (type === 'text') out.text = String(event.text || '').slice(0, 4000);

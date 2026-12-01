@@ -171,6 +171,6 @@ finally {
   socket?.close(); for (const waiter of pending.values()) { clearTimeout(waiter.timer); waiter.reject(new Error('UI audit closed.')); } pending.clear();
   if (chrome?.pid && chrome.exitCode === null) { const exit = once(chrome, 'exit'); chrome.kill('SIGTERM'); await Promise.race([exit, pause(3000)]); if (chrome.exitCode === null) chrome.kill('SIGKILL'); }
   await server?.close(); await mkdir(output, { recursive: true });
-  await writeFile(path.join(output, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n'); await rm(base, { recursive: true, force: true });
+  await writeFile(path.join(output, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n'); await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 console.log(JSON.stringify({ verified: receipt.verified, layoutChecks: receipt.checks.length, accessibilityChecks: receipt.accessibilityChecks, failures: receipt.failures, browserErrors: receipt.browserErrors, error: receipt.error, receipt: path.join(output, 'receipt.json') }, null, 2));
