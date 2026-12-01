@@ -2,7 +2,7 @@
   "name": "nexuside-bridge",
   "displayName": "NexusIDE",
   "description": "Run your NexusIDE agents from VS Code's integrated terminal.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "nexuside-local",
   "engines": {
     "vscode": "^1.90.0"
@@ -38,13 +38,13 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "description": "Absolute path to the installed NexusIDE src/cli.js."
+          "description": "Optional. Absolute path to NexusIDE src/cli.js. Leave empty to use the NexusIDE app installed in Applications."
         },
         "nexuside.nodePath": {
           "type": "string",
-          "default": "node",
+          "default": "",
           "scope": "application",
-          "description": "Node.js 22.18+ executable."
+          "description": "Optional. Node.js 22.18+ executable. Leave empty to use the runtime bundled with the installed NexusIDE app, or node on your PATH when a CLI path is set."
         }
       }
     }

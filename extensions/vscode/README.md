@@ -1,6 +1,6 @@
 # NexusIDE VS Code launcher
 
-Open this folder in VS Code and press F5 to launch an Extension Development Host. Set `nexuside.cliPath` in **user settings** to the absolute path of NexusIDE's `src/cli.js`, and `nexuside.nodePath` to a Node.js 22.18+ executable if `node` is not on PATH.
+With NexusIDE installed in Applications, the extension needs no settings: it runs the app's bundled Node runtime and command line. To use a source checkout instead, set `nexuside.cliPath` (and optionally `nexuside.nodePath`) in **user settings**. Install it permanently by packaging a VSIX (`npx @vscode/vsce package --skip-license --allow-missing-repository`; the extension has no license file or repository field, and these flags let packaging go ahead without them) and choosing **Extensions › … › Install from VSIX**, or press F5 in this folder for a development host.
 
 Commands: **NexusIDE: Initialize Project**, **NexusIDE: Run Agent**, and **NexusIDE: Start Dashboard**. The workspace must be trusted. Commands launch Node with an argument array in the integrated terminal; user tasks are not interpolated into a shell command.
 

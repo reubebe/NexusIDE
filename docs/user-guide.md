@@ -1506,15 +1506,30 @@ nexus run architect "Map the important modules and suggest the next step"
 ```
 
 This already uses the same project state as the desktop/dashboard opened on that
-folder. You do not need a specialized extension to run CLI agents inside an editor.
+folder. Without a source checkout on your PATH, a two-line script gives you the same
+`nexus` command from the installed app:
+
+```sh
+#!/bin/sh
+exec /Applications/NexusIDE.app/Contents/Resources/runtime/bin/node /Applications/NexusIDE.app/Contents/Resources/app/src/cli.js "$@"
+```
+
+Save it as `~/.local/bin/nexus` (or any folder on your PATH) and make it executable.
+Keys saved in the Keychain from **Connections** apply to these commands too. You do not need a specialized extension to run CLI agents inside an editor.
 
 ### 13.2 VS Code launcher
 
 The repository includes a thin extension at `extensions/vscode`:
 
-1. Open that extension folder in VS Code and press **F5** to start an Extension
-   Development Host.
-2. In the host's user settings, set the absolute Node and CLI paths:
+1. Package and install it once: in `extensions/vscode`, run
+   `npx @vscode/vsce package --skip-license --allow-missing-repository` (the extension
+   has no license file or repository field, and these flags let packaging go ahead),
+   then in VS Code or Cursor choose **Extensions › … › Install from VSIX** (or run
+   `code --install-extension nexuside-bridge-0.3.0.vsix`). For development, open the
+   folder and press **F5** instead.
+2. With NexusIDE installed in Applications, no settings are needed: the extension uses
+   the app's bundled Node runtime and command line. For a source checkout, set the
+   absolute paths in user settings:
 
 ```json
 {
@@ -1536,15 +1551,15 @@ See [extension instructions](../extensions/vscode/README.md).
 
 ### 13.3 Zed Agent Client Protocol
 
-Merge this with your existing Zed settings, using real absolute paths:
+Merge this with your existing Zed settings. These paths use the installed app; for a source checkout use your own Node and `src/cli.js` paths:
 
 ```json
 {
   "agent_servers": {
     "NexusIDE": {
       "type": "custom",
-      "command": "/absolute/path/to/node",
-      "args": ["/absolute/path/to/NexusIDE/src/cli.js", "acp"],
+      "command": "/Applications/NexusIDE.app/Contents/Resources/runtime/bin/node",
+      "args": ["/Applications/NexusIDE.app/Contents/Resources/app/src/cli.js", "acp"],
       "env": {}
     }
   }

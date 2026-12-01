@@ -1,6 +1,18 @@
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+// The installed desktop app carries its own Node runtime and command line, so
+// the extension works without settings when NexusIDE is in Applications.
+// Explicit settings still take precedence.
+const BUNDLE = '/Applications/NexusIDE.app/Contents/Resources';
+const BUNDLED = { node: path.join(BUNDLE, 'runtime', 'bin', 'node'), cli: path.join(BUNDLE, 'app', 'src', 'cli.js') };
+async function exists(file) { try { await fs.access(file); return true; } catch { return false; } }
+async function runtime(settings) {
+  let cli = settings.get('cliPath'), node = settings.get('nodePath');
+  if (!cli && process.platform === 'darwin' && await exists(BUNDLED.cli) && await exists(BUNDLED.node)) { cli = BUNDLED.cli; node = node || BUNDLED.node; }
+  if (!cli || !path.isAbsolute(cli)) throw new Error('Install NexusIDE in Applications, or set the NexusIDE CLI Path in user settings.');
+  return { cli, node: node || 'node' };
+}
 function activate(context) {
   async function chooseFolder() {
     const folders = vscode.workspace.workspaceFolders;
@@ -11,9 +23,8 @@ function activate(context) {
     const folder = selectedFolder || await chooseFolder();
     if (!folder) return;
     const settings = vscode.workspace.getConfiguration('nexuside');
-    const cli = settings.get('cliPath');
-    if (!cli || !path.isAbsolute(cli)) throw new Error('Set the NexusIDE CLI Path in user settings.');
-    const terminal = vscode.window.createTerminal({ name: 'NexusIDE', cwd: folder.uri.fsPath, shellPath: settings.get('nodePath') || 'node', shellArgs: [cli, command, ...args] });
+    const { cli, node } = await runtime(settings);
+    const terminal = vscode.window.createTerminal({ name: 'NexusIDE', cwd: folder.uri.fsPath, shellPath: node, shellArgs: [cli, command, ...args] });
     terminal.show();
   }
   const register = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, async (...args) => { try { await fn(...args); } catch (e) { vscode.window.showErrorMessage(e.message); } }));

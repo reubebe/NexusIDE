@@ -131,6 +131,10 @@ async function main() {
   const root = process.cwd();
   const { options, positional: args } = parseOptions(argv);
   const json = async file => { if (!file) throw new Error('Provide a JSON file.'); return JSON.parse(await readFile(file, 'utf8')); };
+  // Keys saved in the Keychain from Connections apply to every command that can
+  // call a model (runs, teams, the editor bridge, the dashboard), not only the
+  // desktop app. A key exported in the launching terminal still wins.
+  if (!['init', 'desktop', 'integrations'].includes(command)) await (await import('./keychain.js')).keychain.hydrate().catch(() => {});
   if (command === 'desktop') { const { launchDesktop } = await import('./desktop.js'); return launchDesktop(root); }
   if (command === 'terminal') { const { launchTerminal } = await import('./terminal.js'); return launchTerminal(root); }
   if (command === 'acp') { const { startAcp } = await import('./acp.js'); return startAcp({ demo: options.demo, allowCommands: options['allow-commands'] }); }
@@ -369,7 +373,6 @@ async function main() {
   }
   if (command === 'serve') {
     const { startServer } = await import('./server.js');
-    await (await import('./keychain.js')).keychain.hydrate().catch(() => {});
     const server = await startServer({ root, port: Number(options.port || 4317), preferencesHome: os.homedir() });
     const stop = async () => {
       try { await server.close(); }
