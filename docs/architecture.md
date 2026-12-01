@@ -34,6 +34,7 @@ flowchart TD
 | Layer | Working implementation | Boundaries |
 |---|---|---|
 | Interfaces | CLI; user PTY; self-contained macOS WebKit app with bundled Node, first-run project picker and shared dashboard; authenticated task activity, approvals, file editor and embedded PTY; ACP bridge | Chrome desktop/mobile/tablet and plan-to-run checks passed. Saved VS Code/Zed host checks cover demos. Relocated bundled startup, history and PTY passed, as did native first-run/task/terminal/discard checks. App/DMG is ad-hoc signed; Developer ID, notarization and clean-machine/platform release checks remain. |
+| Conversations | Project-scoped threads and turns in the existing SQLite store; authenticated streamed run events with replay or reset after reconnect; cancellation; interrupted-turn reconciliation; @mention selection and previewed, digest-bound handoffs with fresh context; retrieved-source and video-metadata cards; per-reply memory and run-graph inspection; per-thread model profile with recorded consent | Built around `runAgent`; no second runtime. Replay buffers are in memory. Token streaming is opt-in for compatible profiles and has been checked against a local Ollama model. Search discovery (`src/web-search.js`) is separate from acquisition: results stay unverified candidates until retrieved. User-supplied transcripts live in `src/video-transcripts.js`. `src/memory-benchmark.js` is the held-out gate any experimental memory model must pass. See [NEXUSIDE_IMPLEMENTATION_AND_AUDIT.md](../NEXUSIDE_IMPLEMENTATION_AND_AUDIT.md). |
 | Agent runtime | Persistent definitions, explicit read/write/execute permissions, native JSON and foreign Markdown imports, skill resources and provenance, scoped memory | Imported vendor hooks and runtime-specific behavior are not emulated. |
 | Orchestration | Model-assisted plan creation, role routing, sequential/parallel DAG stages, approval gates, structured report handoffs, bounded context, cancellation | Planner output must validate. Isolated stage worktrees exchange reports, not automatically merged files. No autonomous recursive delegation. |
 | Tools and execution | File tools, bounded code search, protected Git diff/status, approved commands, user PTY, Docker command adapter, MCP transports, application profiles | Docker boundaries verified with a pinned local image in a synthetic workspace. Browser/database/codegraph capabilities depend on explicitly connected MCP services. |
@@ -49,7 +50,9 @@ four-stage workflow with distinct configured author/reviewer models, limited
 plan revisions, source-backed JSON verdicts and a final fresh inspector. Its
 shared workspace requirement is explicit; per-stage isolated worktrees and demo
 mode are rejected. The Code map adds focused caller/callee navigation over the
-existing codebase-memory-mcp backend. Anatomy is a small optional SVG skill
+existing codebase-memory-mcp backend, with dashboard setup and indexing
+(`src/code-map-setup.js`) and previewed model explanations grounded in the
+indexed source (`src/code-explain.js`). Anatomy is a small optional SVG skill
 adaptation with retained upstream license and provenance. Setup uses
 `nexus extras install`; see the user guide. These features do not add a second
 research orchestrator, a new graph engine, or a new model provider.

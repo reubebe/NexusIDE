@@ -4,14 +4,22 @@ import { routeProvider } from './config.js';
 import { runAgent } from './runtime.js';
 import { validateWorkflow } from './workflows.js';
 import { writeState } from './state.js';
+import { pickedAgentNames } from './team-compose.js';
 
-export async function planTask({ root, task, demo = false, provider, approve, onEvent, signal, accountHome }) {
+export async function planTask({ root, task, demo = false, provider, approve, onEvent, signal, accountHome, agents: only }) {
   if (typeof task !== 'string' || !task.trim()) throw new Error('Provide a planning task.');
-  const agents = await listAgents(root);
+  let agents = await listAgents(root);
+  if (only !== undefined) {
+    // Agents ticked on the Tasks tab: the plan may use only these, in this order.
+    const names = pickedAgentNames(only, { min: 1, max: 12 });
+    const missing = names.find(name => !agents.some(a => a.name === name));
+    if (missing) throw new Error(`Unknown agent: ${missing}`);
+    agents = names.map(name => agents.find(a => a.name === name));
+  }
   const id = randomUUID(), name = `plan-${id.slice(0, 8)}`;
   let workflow, run;
   if (demo) {
-    const chosen = ['architect', 'coder', 'reviewer'].filter(n => agents.some(a => a.name === n));
+    const chosen = only !== undefined ? agents.map(a => a.name) : ['architect', 'coder', 'reviewer'].filter(n => agents.some(a => a.name === n));
     if (!chosen.length) throw new Error('Initialize project agents first.');
     workflow = { version: 1, name, steps: chosen.map((agent, i) => ({ id: `step-${i + 1}`, agent, task: i === 0 ? `Plan: ${task}` : i === chosen.length - 1 ? `Review results for: ${task}` : `Implement: ${task}`, ...(i ? { dependsOn: [`step-${i}`] } : {}) })) };
   } else {

@@ -1,0 +1,256 @@
+{
+  "date": "2026-11-15",
+  "method": "GitHub REST metadata/tree discovery; pinned raw README and selected source reads. No reference runtime installed or executed.",
+  "repositories": [
+    {
+      "requested": "meta/astryx",
+      "repo": "meta/astryx",
+      "sha": "8c8dd0539e01795f04b4056b440c2f77db05e7e6",
+      "archived": false,
+      "pushed_at": "2026-11-15T14:24:10Z",
+      "license": "MIT",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/meta/astryx/blob/8c8dd0539e01795f04b4056b440c2f77db05e7e6/README.md",
+          "sha256": "a8d4bd74d79a45ff1b87a54e15124e0ee9bb8fc1036244caf44f8138e2faf742"
+        },
+        {
+          "path": "packages/core/package.json",
+          "url": "https://github.com/meta/astryx/blob/8c8dd0539e01795f04b4056b440c2f77db05e7e6/packages/core/package.json",
+          "sha256": "06f3900f31bc5781080951bd3eb1102758436acf40129996664ca68b98c23311"
+        }
+      ]
+    },
+    {
+      "requested": "l0ng-ai/openidea",
+      "repo": "l0ng-ai/openidea",
+      "sha": "cb2c4345d1d5fb2c3cac19960c8867ba5dbce632",
+      "archived": false,
+      "pushed_at": "2026-11-15T14:25:03Z",
+      "license": "Apache-2.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/l0ng-ai/openidea/blob/cb2c4345d1d5fb2c3cac19960c8867ba5dbce632/README.md",
+          "sha256": "cf15dfee0a6e7503dd3ca876b284b256a17c436cb9b12fb9ea163f808c176fd8"
+        },
+        {
+          "path": "crates/ide-host/src/plugins/theme.rs",
+          "url": "https://github.com/l0ng-ai/openidea/blob/cb2c4345d1d5fb2c3cac19960c8867ba5dbce632/crates/ide-host/src/plugins/theme.rs",
+          "sha256": "6edf9039853fc26c54e224560ca65af5f517bc3735ca3611b5210e19b6078903"
+        }
+      ]
+    },
+    {
+      "requested": "spacering-net/codeg",
+      "repo": "spacering-net/codeg",
+      "sha": "bd88b9dac0417057342fca13234b9c19a8b8093d",
+      "archived": false,
+      "pushed_at": "2026-11-15T07:53:42Z",
+      "license": "Apache-2.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/spacering-net/codeg/blob/bd88b9dac0417057342fca13234b9c19a8b8093d/README.md",
+          "sha256": "2bdf6ec54fc6d5dcc5402b74f7e51c4eeccf1f48ca3fa2f334940d63e2aaa991"
+        },
+        {
+          "path": "src-tauri/src/acp/host_tools_policy.rs",
+          "url": "https://github.com/spacering-net/codeg/blob/bd88b9dac0417057342fca13234b9c19a8b8093d/src-tauri/src/acp/host_tools_policy.rs",
+          "sha256": "37d191f0297915aae82d4845fb109af74799547ab3f259e8f9cb4de5481ad199"
+        }
+      ]
+    },
+    {
+      "requested": "haydenschmitty/floorplan",
+      "repo": "haydenschmitty/floorplan",
+      "sha": "1ab7e19c8772800b6fbc9453b92d93efb52ddb37",
+      "archived": false,
+      "pushed_at": "2026-11-15T04:40:31Z",
+      "license": "MIT",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/haydenschmitty/floorplan/blob/1ab7e19c8772800b6fbc9453b92d93efb52ddb37/README.md",
+          "sha256": "23026b4e7101de7462e68a97dac11832b242c7e357cf2e6cfaaae59f433ac67c"
+        },
+        {
+          "path": "skills/floorplan/references/schema.md",
+          "url": "https://github.com/haydenschmitty/floorplan/blob/1ab7e19c8772800b6fbc9453b92d93efb52ddb37/skills/floorplan/references/schema.md",
+          "sha256": "c5dfb273c36421b87037d9d04c7ec58dfae73619ff7feacc5fcf769c54c206dc"
+        },
+        {
+          "path": "skills/floorplan/assets/graph-query.js",
+          "url": "https://github.com/haydenschmitty/floorplan/blob/1ab7e19c8772800b6fbc9453b92d93efb52ddb37/skills/floorplan/assets/graph-query.js",
+          "sha256": "60c5ef78ab48cb60fed2a3d712dc8b48c017245042bf7139d242844790f77f3c"
+        }
+      ]
+    },
+    {
+      "requested": "tt-a1i/archify",
+      "repo": "tt-a1i/archify",
+      "sha": "a7ed6fd6657da90414831d1d42cf95987188750c",
+      "archived": false,
+      "pushed_at": "2026-11-15T13:51:14Z",
+      "license": "Apache-2.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/README.md",
+          "sha256": "b27a2b23201ee9a61a0a0220f9fa9d8f271ddeb1daefb9632a83e30d56010827"
+        },
+        {
+          "path": "archify/renderers/shared/validator.mjs",
+          "url": "https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/archify/renderers/shared/validator.mjs",
+          "sha256": "f5cf5b9aa3623a456e9a07f0c5f08fe09a0a67d3ba356e32937c3287c75c3bc9"
+        }
+      ]
+    },
+    {
+      "requested": "ifixai-ai/ifixai",
+      "repo": "ifixai-ai/iFixAi",
+      "sha": "8fe4e893f921cd48088fd959f2616d6989fabee5",
+      "archived": false,
+      "pushed_at": "2026-11-13T12:13:52Z",
+      "license": "Apache-2.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/ifixai-ai/iFixAi/blob/8fe4e893f921cd48088fd959f2616d6989fabee5/README.md",
+          "sha256": "d08b88d73349e761a114271ac60bf808634375ec8c4eb32680aba4a5db6d017e"
+        },
+        {
+          "path": "docs/trajectory-assurance.md",
+          "url": "https://github.com/ifixai-ai/iFixAi/blob/8fe4e893f921cd48088fd959f2616d6989fabee5/docs/trajectory-assurance.md",
+          "sha256": "00c5996c012345e12bb3dd824ad387e08056e328481f79f0ccd7507aae9e136b"
+        },
+        {
+          "path": "ifixai/trajectory/audit.py",
+          "url": "https://github.com/ifixai-ai/iFixAi/blob/8fe4e893f921cd48088fd959f2616d6989fabee5/ifixai/trajectory/audit.py",
+          "sha256": "e28cfd5bbdfd2d5626996a96c65d7ebef11f12fd71cfadc592fa2fcbd1cef174"
+        }
+      ]
+    },
+    {
+      "requested": "emanuele-em/kanzo",
+      "repo": "emanuele-em/kanzo",
+      "sha": "14247076a3e976178f3a50094912d15d1a4f7462",
+      "archived": false,
+      "pushed_at": "2026-11-11T10:24:53Z",
+      "license": "AGPL-3.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/emanuele-em/kanzo/blob/14247076a3e976178f3a50094912d15d1a4f7462/README.md",
+          "sha256": "65e7f6bf874713f572455c34b66a6097e3c9af3ad5977a079fde0cd887c7f401"
+        },
+        {
+          "path": "src/schema.sql",
+          "url": "https://github.com/emanuele-em/kanzo/blob/14247076a3e976178f3a50094912d15d1a4f7462/src/schema.sql",
+          "sha256": "c2936a4d79f9aeff2ec240fa23afea889546b1893f7f3f061ebf8d56997cf663"
+        }
+      ]
+    },
+    {
+      "requested": "D4Vinci/Scrapling",
+      "repo": "D4Vinci/Scrapling",
+      "sha": "bb223f2f5fc8f743772751a5ce283ef7851ca6be",
+      "archived": false,
+      "pushed_at": "2026-11-14T17:28:43Z",
+      "license": "BSD-3-Clause",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/D4Vinci/Scrapling/blob/bb223f2f5fc8f743772751a5ce283ef7851ca6be/README.md",
+          "sha256": "b4d2595400bcafa4e843c43a2808aea0165091a501042197a919b621d8b646ae"
+        },
+        {
+          "path": "scrapling/engines/_browsers/_validators.py",
+          "url": "https://github.com/D4Vinci/Scrapling/blob/bb223f2f5fc8f743772751a5ce283ef7851ca6be/scrapling/engines/_browsers/_validators.py",
+          "sha256": "a573cf860f1251b56fba9d335b9be77b8a0fbe15d1af75b6df4356a480bb56a6"
+        }
+      ]
+    },
+    {
+      "requested": "microsoft/RESOURCE2SKILL",
+      "repo": "microsoft/Resource2Skill",
+      "sha": "856e15b74f32f3238866a0bb526eb00cfd2e585e",
+      "archived": false,
+      "pushed_at": "2026-11-05T11:17:23Z",
+      "license": "MIT",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/microsoft/Resource2Skill/blob/856e15b74f32f3238866a0bb526eb00cfd2e585e/README.md",
+          "sha256": "cab3d97ff051024d6e60cf2cb4b9cbbe88934984c2eddb3887a0a1b1b248a381"
+        },
+        {
+          "path": "core/skill_grounding.py",
+          "url": "https://github.com/microsoft/Resource2Skill/blob/856e15b74f32f3238866a0bb526eb00cfd2e585e/core/skill_grounding.py",
+          "sha256": "b55b2925f803cbafbca0b8105f1ec4df0337ec45d909e344a5ddc74249444d11"
+        }
+      ]
+    },
+    {
+      "requested": "farion1231/cc-switch",
+      "repo": "farion1231/cc-switch",
+      "sha": "d5dfa83058ff95c7a6c426def88cf9e5b19c59ac",
+      "archived": false,
+      "pushed_at": "2026-11-15T14:11:40Z",
+      "license": "MIT",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/farion1231/cc-switch/blob/d5dfa83058ff95c7a6c426def88cf9e5b19c59ac/README.md",
+          "sha256": "7191f17642a5e1890343eaecc4a3a214f91ac84ce2b3be9fd91487f1f6c606d3"
+        },
+        {
+          "path": "src-tauri/src/services/provider/live.rs",
+          "url": "https://github.com/farion1231/cc-switch/blob/d5dfa83058ff95c7a6c426def88cf9e5b19c59ac/src-tauri/src/services/provider/live.rs",
+          "sha256": "3939b787a0bacf567e219e439ecbf1a2722a938ac5aed7add074b6462b653b63"
+        }
+      ]
+    },
+    {
+      "requested": "alibaba/OpenSandbox",
+      "repo": "opensandbox-group/OpenSandbox",
+      "sha": "4ae99691ff0a62594614df90a86ecbee07add966",
+      "archived": false,
+      "pushed_at": "2026-11-15T06:27:30Z",
+      "license": "Apache-2.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/opensandbox-group/OpenSandbox/blob/4ae99691ff0a62594614df90a86ecbee07add966/README.md",
+          "sha256": "39535d8f0c100407c2a7bbd3c9e47a058e5ac1aaf1751d6a6dab59c5a51ac48e"
+        },
+        {
+          "path": "components/egress/pkg/policy/policy.go",
+          "url": "https://github.com/opensandbox-group/OpenSandbox/blob/4ae99691ff0a62594614df90a86ecbee07add966/components/egress/pkg/policy/policy.go",
+          "sha256": "eac3fa49b253b6d076834dbbe0c047706033d4f4c21d743ebb17d7082fea77f1"
+        }
+      ]
+    },
+    {
+      "requested": "NVIDIA/OpenShell",
+      "repo": "NVIDIA/OpenShell",
+      "sha": "2e5589b2180dd432320adda124c4f7bcede119b5",
+      "archived": false,
+      "pushed_at": "2026-11-15T01:16:28Z",
+      "license": "Apache-2.0",
+      "inspected": [
+        {
+          "path": "README.md",
+          "url": "https://github.com/NVIDIA/OpenShell/blob/2e5589b2180dd432320adda124c4f7bcede119b5/README.md",
+          "sha256": "f6b8b612b30a17af70f7d8e1183cf2bcc2008c4b878194b567b3310680c598f2"
+        },
+        {
+          "path": "crates/openshell-core/src/policy.rs",
+          "url": "https://github.com/NVIDIA/OpenShell/blob/2e5589b2180dd432320adda124c4f7bcede119b5/crates/openshell-core/src/policy.rs",
+          "sha256": "08bb9f207930d1aaf579f9dcc572c72b8187ab0d7e59d7ea21d44cdda01ccc4a"
+        }
+      ]
+    }
+  ]
+}

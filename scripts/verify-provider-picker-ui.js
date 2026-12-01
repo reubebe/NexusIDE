@@ -42,7 +42,9 @@ async function evaluate(expression) {
   return response.result.value;
 }
 async function until(expression, label) {
-  for (let attempt = 0; attempt < 150; attempt++) { if (await evaluate(expression)) return; await pause(100); }
+  // Right after navigation the page may not have its elements yet; treat that
+  // as "not ready" and keep waiting, instead of failing on a null lookup.
+  for (let attempt = 0; attempt < 150; attempt++) { if (await evaluate(expression).catch(() => false)) return; await pause(100); }
   throw new Error('Dashboard timed out: ' + label + ' · ' + await evaluate('document.getElementById("notice").textContent'));
 }
 async function capture(name) {
@@ -104,6 +106,8 @@ try {
     const metrics = await evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth,notice:document.getElementById("notice").textContent})');
     assert.equal(metrics.notice, ''); assert.ok(metrics.scroll <= width, JSON.stringify(metrics));
     await capture(`connections-${width}.png`);
+    // Measured callout points for the annotated Connections image in the guide.
+    if (width === 1280) await writeFile(path.join(output, 'connections-1280.points.json'), await evaluate("JSON.stringify([[\"#provider-credential-summary\",1],[\"#provider-picker\",2],[\"#model-picker\",3],[\"#local-model-guidance\",4],[\"#provider-route\",5],[\"#connect-provider\",6]].map(([selector, n]) => { const e = typeof selector === 'string' ? document.querySelector(selector) : null; if (!e) return null; const r = e.getBoundingClientRect(); return [Math.max(14, Math.round(r.left - 18)), Math.round(r.top + Math.min(r.height, 44) / 2), n]; }))") + '\n');
     if (width === 390) { await evaluate('document.getElementById("model-picker").scrollIntoView({block:"start",behavior:"instant"})'); await pause(150); await capture('local-model-selection-390.png'); }
     receipt.checks.push(`connections-${width}-no-overflow`);
   }

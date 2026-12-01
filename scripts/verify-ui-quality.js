@@ -10,6 +10,7 @@ import { startServer } from '../src/server.js';
 import { installAgent, defaults } from '../src/agents.js';
 import { createVisualArtifact } from '../src/artifacts.js';
 import { checkAccessibility } from './accessibility-checks.js';
+import { THEMES } from '../ui/themes.js';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const output = path.join(repository, '.nexus/verification/ui-quality');
@@ -17,7 +18,7 @@ const base = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nexus-ui-quali
 const root = path.join(base, 'project'), profile = path.join(base, 'browser');
 const chromePath = process.env.NEXUS_CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const receipt = { version: 1, at: new Date().toISOString(), verified: false, syntheticWorkspace: true, widths: [360, 390, 768, 1280], themes: ['dark', 'light'], checks: [], failures: [], browserErrors: [], screenshots: [], limitations: ['Rendered checks cover the synthetic empty/default states and a synthetic chart.', 'Accessible names use labels/ARIA/text; this is not a full accessibility-tree or VoiceOver audit.', 'Contrast samples cover visible text controls on solid computed backgrounds; images and gradients need manual review.', 'Screenshots do not establish model accuracy or external service behavior.'] };
+const receipt = { version: 1, at: new Date().toISOString(), verified: false, syntheticWorkspace: true, widths: [360, 390, 768, 1024, 1280], themes: THEMES.map(theme => theme.id), checks: [], failures: [], browserErrors: [], screenshots: [], limitations: ['Rendered checks cover the synthetic empty/default states and a synthetic chart.', 'Accessible names use labels/ARIA/text; this is not a full accessibility-tree or VoiceOver audit.', 'Contrast samples cover visible text controls on solid computed backgrounds; images and gradients need manual review.', 'Screenshots do not establish model accuracy or external service behavior.'] };
 let server, chrome, socket, sequence = 0;
 const pending = new Map();
 async function send(method, params = {}) {
@@ -55,7 +56,7 @@ const inspect = `(() => {
     contrast.push({element:e.id || e.tagName.toLowerCase()+'.'+e.className,ratio:+ratio.toFixed(2),required,foreground:style.color,background:bg,text:e.textContent.trim().slice(0,90)});
   }
   const moving=[...document.querySelectorAll('*')].filter(visible).filter(e=>{const s=getComputedStyle(e);return [...s.animationDuration.split(','),...s.transitionDuration.split(',')].some(v=>parseFloat(v)>.001)}).map(e=>e.id||e.tagName);
-  return {width:innerWidth,scrollWidth:document.documentElement.scrollWidth,unnamed,contrastFailures:contrast.filter(c=>c.ratio+.01<c.required),contrastSamples:contrast.length,controls:controls.length,controlIds:controls.map(e=>e.id).filter(Boolean),moving,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches};
+  return {bodyColor:getComputedStyle(document.body).color,width:innerWidth,scrollWidth:document.documentElement.scrollWidth,mainOverflow:(m => m ? m.scrollWidth - m.clientWidth : 0)(document.getElementById('main-content')),unnamed,contrastFailures:contrast.filter(c=>c.ratio+.01<c.required),contrastSamples:contrast.length,controls:controls.length,controlIds:controls.map(e=>e.id).filter(Boolean),moving,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches};
 })()`;
 
 try {
@@ -99,9 +100,22 @@ try {
     for (const tab of tabs) {
       await evaluate(`document.querySelector('[data-tab="${tab}"]').click()`);
       await until(`!document.getElementById(${JSON.stringify(tab)}).hidden`); await pause(75);
-      const metrics = await evaluate(inspect);
+      // Sample after two rendered frames so asynchronously rendered views are settled.
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      let metrics = await evaluate(inspect);
+      if (metrics.contrastFailures.length) {
+        // A failing computed-style read can precede the theme's style update
+        // (the failure screenshot showed correct paint). Measure again once;
+        // only a repeated failure counts, and both readings stay in the receipt.
+        await pause(250);
+        const again = await evaluate(inspect);
+        receipt.transientContrast ||= [];
+        if (!again.contrastFailures.length) receipt.transientContrast.push({ theme, width, tab, first: metrics.contrastFailures, resample: 'passed', bodyColor: again.bodyColor });
+        metrics = again;
+      }
       const issues = [];
       if (metrics.scrollWidth > width) issues.push(`horizontal overflow ${metrics.scrollWidth}px`);
+      if (metrics.mainOverflow > 1) issues.push(`horizontal overflow of ${metrics.mainOverflow}px inside the main view`);
       if (metrics.unnamed.length) issues.push(`${metrics.unnamed.length} unnamed visible controls`);
       if (!metrics.reducedMotion || metrics.moving.length) issues.push('reduced motion not respected');
       if (metrics.contrastFailures.length) issues.push(`${metrics.contrastFailures.length} sampled contrast failures`);
@@ -128,15 +142,16 @@ try {
     const filename = `task-timeline-${theme}.png`; await writeFile(path.join(output, filename), Buffer.from(shot.data, 'base64')); receipt.screenshots.push(filename);
   }
   await evaluate('window.__uiBeforeReload = true'); await send('Page.reload'); await until('!window.__uiBeforeReload && Boolean(document.querySelector("#stats .stat")) && Boolean(document.getElementById("theme-choice"))');
-  receipt.themePersistence = await evaluate(`document.getElementById('theme-choice').value === 'light' && document.documentElement.dataset.theme === 'light'`);
+  const lastTheme = receipt.themes.at(-1);
+  receipt.themePersistence = await evaluate(`document.getElementById('theme-choice').value === '${lastTheme}' && document.documentElement.dataset.theme === '${lastTheme}'`);
   if (!receipt.themePersistence) receipt.failures.push({ issues: ['Explicit theme choice did not survive reload'] });
   await evaluate(`document.getElementById('theme-choice').value = 'system'; document.getElementById('theme-choice').dispatchEvent(new Event('change'))`);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: 'dark' }] });
-  await until(`document.documentElement.dataset.theme === 'dark'`);
+  await until(`document.documentElement.dataset.theme === 'midnight'`);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: 'light' }] });
-  await until(`document.documentElement.dataset.theme === 'light'`);
+  await until(`document.documentElement.dataset.theme === 'nordic'`);
   receipt.systemThemeChanges = true;
-  await evaluate('document.querySelector("[data-tab=workspace]").focus()');
+  await evaluate('document.querySelector("[data-tab]").focus()');
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   receipt.keyboardFocus = await evaluate('({tab:document.activeElement.dataset.tab,outline:getComputedStyle(document.activeElement).outlineStyle,width:parseFloat(getComputedStyle(document.activeElement).outlineWidth)})');

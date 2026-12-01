@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
+import os from 'node:os';
 import { installAgent, listAgents, loadAgent, validateAgent } from './agents.js';
 import { runAgent } from './runtime.js';
 import { createWorktree, listWorktrees, resolveWorktree, inspectWorktree, mergeWorktree } from './worktrees.js';
@@ -368,7 +369,8 @@ async function main() {
   }
   if (command === 'serve') {
     const { startServer } = await import('./server.js');
-    const server = await startServer({ root, port: Number(options.port || 4317) });
+    await (await import('./keychain.js')).keychain.hydrate().catch(() => {});
+    const server = await startServer({ root, port: Number(options.port || 4317), preferencesHome: os.homedir() });
     const stop = async () => {
       try { await server.close(); }
       catch (error) { console.error(`NexusIDE shutdown: ${error.message}`); process.exitCode = 1; }

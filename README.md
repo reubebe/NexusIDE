@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="ui/brand/nexus-app-icon.png" width="96" height="96" alt="NexusIDE convergence-star symbol">
+  <img src="ui/brand/nexus-banner.svg" width="720" alt="NexusIDE. Your agents. Your models. One workspace. The Nexus Convergence mark: four folded paths meeting at one point.">
 </p>
 
 <h1 align="center">NexusIDE</h1>
@@ -12,12 +12,13 @@ Build a team of specialized AI agents for coding and research—with shared proj
 
 > **Development preview:** a working local prototype, not a production-certified release. Agent portability and model support depend on the available adapters; see [compatibility and implementation boundaries](docs/architecture.md).
 
-[![NexusIDE workspace with agent selection, a focused task description, offline-demo controls, and a reviewable task activity panel.](docs/assets/guide/workspace.png)](docs/user-guide.md)
+[![NexusIDE Chat view with a conversation list, an agent reply, a proposed handoff to a reviewer and a run graph drawn from recorded events.](docs/assets/guide/chat.png)](docs/user-guide.md)
 
 *The actual NexusIDE dashboard, using synthetic demonstration data. Start with a task, follow the work, and review requested actions. The macOS app uses the same interface.*
 
 ## Why NexusIDE?
 
+- **Talk directly with your agents.** Chat keeps durable, per-project conversations with streamed replies, inline approvals, links labelled retrieved or unverified, and handoffs you preview before they run.
 - **Build a team with clear roles.** Give each agent instructions, skills, tool permissions, and a focused memory loadout.
 - **Choose models by role.** Route agents to configured local or cloud profiles through Anthropic and compatible Chat Completions adapters. [See tested providers.](docs/providers.md)
 - **Keep control of the work.** Review plans, approve sensitive agent actions, and inspect changes in optional Git worktrees before merging.
@@ -66,7 +67,7 @@ npm start -- packs install
 npm start -- serve
 ```
 
-Open the **complete URL printed by the server**, including its login fragment. The dashboard binds to `127.0.0.1`; each launch creates a new access token. It supports tasks, teams, approvals, project file editing, agent configuration, memory, skills, run history, and provider settings.
+Open the **complete URL printed by the server**, including its login fragment. The dashboard binds to `127.0.0.1`; each launch creates a new access token. It opens on Chat and also supports tasks, teams, approvals, project file editing, agent configuration, memory, skills, run history, and provider settings.
 
 Try without credentials:
 

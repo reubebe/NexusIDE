@@ -97,6 +97,7 @@ async function executeWorkflow({ root, workflow, task, checkpoint = false, conti
         record.steps[step.id] = result; await save(); return result;
       }));
       results.forEach((result, i) => { record.steps[ready[i].id] = result.status === 'fulfilled' ? result.value : { ...record.steps[ready[i].id], status: signal?.aborted ? 'cancelled' : 'failed', error: redact(result.reason.message) }; });
+      ready.forEach(step => onEvent({ type: 'step-finish', step: step.id, status: record.steps[step.id].status }));
       if (checkpoint && results.every(r => r.status === 'fulfilled')) record.checkpoint.project = await projectFingerprint(root, signal);
       await save();
       signal?.throwIfAborted();

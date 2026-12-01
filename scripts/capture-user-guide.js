@@ -18,6 +18,7 @@ const images = path.join(repository, 'docs', 'assets', 'guide');
 const chromePath = process.env.NEXUS_CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const task = 'Review the project structure and propose a small, testable improvement.';
+const chatMessage = '@architect How should we add a reversible SQLite migration? Then ask @reviewer to check the plan.';
 const receipt = { verified: false, syntheticWorkspace: true, realModelRequests: 0, screenshots: [], checks: [] };
 let temporary, server, chrome, connection;
 
@@ -151,8 +152,28 @@ try {
   await connection.send('Page.navigate', { url: server.url });
   await until('document.querySelectorAll("#agent-select option").length === 3', 'synthetic agents');
   await until('Boolean(document.querySelector("[data-tab=about]"))', 'About navigation');
-  await evaluate(`document.getElementById('task').value = ${JSON.stringify(task)}; document.getElementById('task').dispatchEvent(new Event('input', { bubbles: true }))`);
   await mkdir(images, { recursive: true });
+  // A new project opens on Home; the Chat capture opens Conversations first:
+  // an offline-demo reply, its handoff proposal and the run graph drawn from
+  // recorded events. No model or network request.
+  await selectTab('chat');
+  await until('!document.getElementById("chat").hidden && !document.getElementById("chat-send").disabled', 'chat composer');
+  await evaluate(`document.getElementById('chat-demo').checked = true; { const input = document.getElementById('chat-input'); input.value = ${JSON.stringify(chatMessage)}; input.dispatchEvent(new Event('input')); } document.getElementById('chat-send').click()`);
+  await until(`[...document.querySelectorAll('#chat-log .chat-turn.assistant .chat-badge')].some(badge => badge.textContent === 'Completed')`, 'offline chat reply');
+  await until(`[...document.querySelectorAll('#chat-evidence-body button')].some(button => button.textContent === 'Run graph')`, 'reply inspection controls');
+  await evaluate(`[...document.querySelectorAll('#chat-evidence-body button')].find(button => button.textContent === 'Run graph').click()`);
+  await until(`Boolean(document.querySelector('#chat-evidence-body svg.run-graph-svg'))`, 'run graph diagram');
+  await viewport(1280, 1240);
+  await evaluate('document.activeElement?.blur(); window.scrollTo(0, 0)');
+  await screenshot('chat.png');
+
+  await viewport(1280, 1000);
+  await selectTab('workspace');
+  await evaluate(`document.getElementById('task').value = ${JSON.stringify(task)}; document.getElementById('task').dispatchEvent(new Event('input', { bubbles: true }))`);
+  // Callout points for the annotated Tasks image, measured from this layout.
+  const workspacePoints = JSON.parse(await evaluate("JSON.stringify([[\"#agent-select\",1],[\"#task\",2],[\".task-controls .checks\",3],[\"#run-form [type=submit]\",4],[\"#run-form > button.subtle\",5],[\".activity-section h2\",6]].map(([selector, n]) => { const e = typeof selector === 'string' ? document.querySelector(selector) : null; if (!e) return null; const r = e.getBoundingClientRect(); return [Math.max(14, Math.round(r.left - 18)), Math.round(r.top + Math.min(r.height, 44) / 2), n]; }))"));
+  assert.ok(workspacePoints.every(Boolean), 'all Tasks callout targets are on screen');
+  await writeFile(path.join(images, 'workspace.points.json'), JSON.stringify(workspacePoints) + '\n');
   await screenshot('workspace.png');
 
   await viewport(1280, 1080);
@@ -173,7 +194,7 @@ try {
 
   for (const size of [{ width: 1280, height: 960 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
     await viewport(size.width, size.height);
-    for (const tab of ['workspace', 'agents', 'history', 'memory', 'settings', 'terminal', 'files', 'about']) {
+    for (const tab of ['chat', 'workspace', 'agents', 'history', 'memory', 'settings', 'terminal', 'files', 'about']) {
       await selectTab(tab);
       if (tab === 'files') await until('document.querySelector("#file-list").textContent.includes("README.md")', 'synthetic file list');
       const metrics = await evaluate(`({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, visible: !document.getElementById(${JSON.stringify(tab)}).hidden, brokenImages: [...document.querySelectorAll('img')].filter(image => image.getClientRects().length && (!image.complete || !image.naturalWidth)).map(image => image.getAttribute('src')), notice: document.getElementById('notice').textContent })`);
@@ -189,16 +210,19 @@ try {
   await screenshot('mobile.png');
 
   // Exercise the normal visible plan controls after the clean guide captures.
+  // Run counts are relative: the Chat capture above already recorded one run.
   await viewport(1280, 960);
-  await evaluate('[...document.querySelectorAll("#run-form button")].find(button => button.textContent.includes("Plan this task first")).click()');
-  await until('document.getElementById("activity").textContent.includes("Plan saved.") && [...document.getElementById("agent-select").options].some(option => option.value.startsWith("team:plan-"))', 'offline plan proposal');
   const state = async () => {
     const response = await fetch(`${origin}/api/state`, { headers: { authorization: `Bearer ${server.token}` } });
     assert.equal(response.status, 200);
     return response.json();
   };
+  const chatRuns = (await state()).runs.map(run => run.id);
+  const newRuns = snapshot => snapshot.runs.filter(run => !chatRuns.includes(run.id));
+  await evaluate('[...document.querySelectorAll("#run-form button")].find(button => button.textContent.includes("Plan this task first")).click()');
+  await until('document.getElementById("activity").textContent.includes("Plan saved.") && [...document.getElementById("agent-select").options].some(option => option.value.startsWith("team:plan-"))', 'offline plan proposal');
   const planned = await state();
-  assert.equal(planned.runs.length, 0, 'Planning must not start agent runs');
+  assert.equal(newRuns(planned).length, 0, 'Planning must not start agent runs');
   assert.equal(planned.workflows.length, 0, 'Planning must not execute the workflow');
   const proposal = planned.jobs.find(job => job.plan);
   assert.equal(proposal?.status, 'planned');
@@ -207,15 +231,15 @@ try {
   await evaluate('document.getElementById("agent-select").value = [...document.getElementById("agent-select").options].find(option => option.value.startsWith("team:plan-")).value; document.getElementById("run-form").requestSubmit()');
   await until('document.querySelector("#approvals .approval")?.textContent.includes("step-2")', 'implementation-step approval');
   const waiting = await state();
-  assert.equal(waiting.runs.length, 1, 'Only the read-only architect should run before approval');
-  assert.equal(waiting.runs[0].agent, 'architect');
+  assert.equal(newRuns(waiting).length, 1, 'Only the read-only architect should run before approval');
+  assert.equal(newRuns(waiting)[0].agent, 'architect');
   assert.equal(waiting.approvals.length, 1);
   assert.equal(waiting.approvals[0].request.type, 'workflow');
   await evaluate('[...document.querySelectorAll("#approvals button")].find(button => button.textContent === "Approve").click()');
   await until('document.getElementById("activity").textContent.startsWith("Task status: completed") && !document.querySelector("#approvals .approval")', 'offline plan execution');
   const completed = await state();
-  assert.equal(completed.runs.length, 3);
-  assert.ok(completed.runs.every(run => run.status === 'completed'));
+  assert.equal(newRuns(completed).length, 3);
+  assert.ok(newRuns(completed).every(run => run.status === 'completed'));
   assert.equal(completed.workflows.length, 1);
   assert.equal(completed.workflows[0].status, 'completed');
   receipt.checks.push({ flow: 'offline-task-planning', proposalDoesNotExecute: true, implementationRequiresApproval: true, completedAgentRuns: 3 });

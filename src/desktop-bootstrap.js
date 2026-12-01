@@ -1,7 +1,9 @@
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import { realpath } from 'node:fs/promises';
 import { prepareDesktopWorkspace } from './desktop-workspace.js';
 import { startServer } from './server.js';
+import { keychain } from './keychain.js';
 
 export function parseDesktopArguments(args) {
   const options = {};
@@ -30,7 +32,9 @@ export async function bootstrapDesktop(args = process.argv.slice(2)) {
   try {
     const prepared = await prepareDesktopWorkspace(workspace, { dataRoot });
     if (closing) return;
-    server = await startServer({ root: prepared.root, port: 0 });
+    // Apps opened from the Dock do not inherit terminal exports: load saved Keychain keys.
+    await keychain.hydrate().catch(() => {});
+    server = await startServer({ root: prepared.root, port: 0, preferencesHome: os.homedir() });
     if (closing) { await server.close(); clearTimeout(forceExit); return; }
     // Only the parent process pipe receives the bearer token. Never persist it.
     process.stdout.write(JSON.stringify({ url: server.url, root: prepared.root }) + '\n');

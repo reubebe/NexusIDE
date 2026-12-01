@@ -10,7 +10,7 @@ import { version } from './version.js';
 
 export async function startAcp({ demo = false, allowCommands = false, input = process.stdin, output = process.stdout } = {}) {
   const sessions = new Map();
-  let initialized = false;
+  let initialized = false, pendingSessions = 0;
   const connection = new AgentSideConnection(conn => ({
     async initialize() {
       initialized = true;
@@ -21,12 +21,17 @@ export async function startAcp({ demo = false, allowCommands = false, input = pr
       if (!initialized) throw new Error('Initialize the connection first.');
       if (!path.isAbsolute(params.cwd)) throw new Error('Session cwd must be absolute.');
       if (params.mcpServers?.length || params.additionalDirectories?.length) throw new Error('Configure MCP grants in NexusIDE. Additional directory grants are not supported.');
-      if (sessions.size >= 50) throw new Error('Session limit reached; restart the bridge.');
-      const root = await realpath(params.cwd), agents = await listAgents(root);
-      if (!agents.length) throw new Error('Run nexus init in this project first.');
-      const id = randomUUID(), mode = agents.find(a => a.name === 'architect')?.name || agents[0].name;
-      sessions.set(id, { root, mode, lastRuns: new Map(), controller: null });
-      return { sessionId: id, modes: { currentModeId: mode, availableModes: agents.map(a => ({ id: a.name, name: a.name, description: a.instructions.slice(0, 150) })) } };
+      if (sessions.size + pendingSessions >= 50) throw new Error('Session limit reached; restart the bridge.');
+      // Reserve capacity before filesystem awaits so concurrent requests cannot
+      // all pass the same limit check. Failed intake releases its reservation.
+      pendingSessions++;
+      try {
+        const root = await realpath(params.cwd), agents = await listAgents(root);
+        if (!agents.length) throw new Error('Run nexus init in this project first.');
+        const id = randomUUID(), mode = agents.find(a => a.name === 'architect')?.name || agents[0].name;
+        sessions.set(id, { root, mode, lastRuns: new Map(), controller: null });
+        return { sessionId: id, modes: { currentModeId: mode, availableModes: agents.map(a => ({ id: a.name, name: a.name, description: a.instructions.slice(0, 150) })) } };
+      } finally { pendingSessions--; }
     },
     async setSessionMode({ sessionId, modeId }) {
       const session = sessions.get(sessionId);

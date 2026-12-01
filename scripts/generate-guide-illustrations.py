@@ -5,6 +5,7 @@ from html import escape
 import base64
 import textwrap
 import shutil
+import json
 import subprocess
 import sys
 
@@ -190,11 +191,20 @@ def annotate(name,source,title,subtitle,callouts,legend):
         body+=badge(x+19,ly+18,i+1)+txt(x+48,ly+24,heading,20,INK,700)+lines(x+48,ly+52,content,48,17,gap=24)
     save(name,title,subtitle,body,int(y+((len(legend)+1)//2)*96+52))
 
-annotate('workspace-annotated.svg',OUT/'workspace.png','Workspace: know where to look','Actual browser screenshot of a minimal synthetic project; its three agents are not the fresh-install total.',[(26,437,1),(26,546,2),(28,733,3),(733,733,4),(27,780,5),(28,874,6)],[('Agent or team','Select the role or dependency-ordered team.'),('Task','Describe an outcome, scope and acceptance checks.'),('Run settings','Offline demo is scripted; commands need explicit opt-in.'),('Run task','Starts execution with the selected settings.'),('Plan first','Saves a proposal without executing the team.'),('Task activity','Follow model/tool events and approval requests.')])
+def measured(points_file, fallback):
+    # The capture scripts record where each annotated element is in the screenshot.
+    try:
+        points = json.loads(points_file.read_text())
+        if len(points) == len(fallback) and all(points): return [tuple(p) for p in points]
+    except (OSError, ValueError): pass
+    return fallback
+annotate('workspace-annotated.svg',OUT/'workspace.png','Tasks: know where to look','Actual browser screenshot of a minimal synthetic project; its three agents are not the fresh-install total.',measured(OUT/'workspace.points.json',[(26,519,1),(26,672,2),(28,811,3),(731,811,4),(27,858,5),(28,941,6)]),[('Agent or team','Select the role or dependency-ordered team.'),('Task','Describe an outcome, scope and acceptance checks.'),('Run settings','Offline demo is scripted; commands need explicit opt-in.'),('Run task','Starts execution with the selected settings.'),('Plan first','Saves a proposal without executing the team.'),('Task activity','Follow model/tool events and approval requests.')])
 source=ROOT/'.nexus/verification/provider-picker-ui/connections-1280.png'
-if source.exists(): shutil.copyfile(source,OUT/'connections.png')
+if source.exists():
+    shutil.copyfile(source,OUT/'connections.png')
+    if source.with_suffix('.points.json').exists(): shutil.copyfile(source.with_suffix('.points.json'),OUT/'connections.points.json')
 if (OUT/'connections.png').exists():
-    annotate('connections-annotated.svg',OUT/'connections.png','Connections: choose, then assign','Synthetic account screenshot with a real local model listing; no cloud or inference request was made.',[(28,382,1),(28,444,2),(28,576,3),(28,626,4),(28,723,5),(28,804,6)],[('Detected credentials','Names show process-level detection, not account verification.'),('Provider / account','Each numbered key is a separate account choice.'),('Model','Choose an installed Ollama model or account model ID.'),('Local guidance','Download-size / RAM comparison is an estimate, not proof of fit.'),('Use for','Choose workspace default or a particular agent.'),('Use this model','Saves the route. Starting a task is a separate action.')])
+    annotate('connections-annotated.svg',OUT/'connections.png','Connections: choose, then assign','Synthetic account screenshot with a real local model listing; no cloud or inference request was made.',measured(OUT/'connections.points.json',[(28,513,1),(28,576,2),(28,707,3),(28,758,4),(28,838,5),(28,936,6)]),[('Detected credentials','Names show process-level detection, not account verification.'),('Provider / account','Each numbered key is a separate account choice.'),('Model','Choose an installed Ollama model or account model ID.'),('Local guidance','Download-size / RAM comparison is an estimate, not proof of fit.'),('Use for','Choose workspace default or a particular agent.'),('Use this model','Saves the route. Starting a task is a separate action.')])
 print('Built',len(list(OUT.glob('*.svg'))),'local SVG guide illustrations.')
 
 if '--render' in sys.argv:

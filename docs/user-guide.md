@@ -195,26 +195,54 @@ if the default port is occupied.
 
 ### 2.1 Find the main controls
 
-![Annotated actual Workspace screenshot with numbered callouts for choosing an agent, describing the task, selecting run settings, running, planning first and following activity.](assets/guide/workspace-annotated.png)
+![Annotated actual Tasks screenshot with numbered callouts for choosing an agent, describing the task, selecting run settings, running, planning first and following activity.](assets/guide/workspace-annotated.png)
 
-| Area | Use it for |
+The window has four regions. The **sidebar** on the left groups every view into
+seven areas, lists recent conversations and keeps **Settings** at the bottom.
+The **main view** is in the centre. The **inspector** on the right shows the
+current task, approval requests, the running team and project context. The
+**status bar** along the bottom shows the local runtime, project, model route,
+whether replies are scripted (offline demo) or live, and any approvals waiting.
+Drag the edges between regions, or focus an edge and use the arrow keys, to
+resize them. NexusIDE remembers the sizes, open sections and last view for each
+project.
+
+| Area | Views | Use it for |
+| --- | --- | --- |
+| Home | Home | Start a conversation or run a team in one step, reopen recent conversations, runs and projects, and finish first-time setup. |
+| Conversations | Conversations | Durable conversations with one agent at a time, streamed replies, inline approvals, checked sources and handoff proposals. |
+| Projects | Files, Code map, Terminal | Browse and edit project files, follow callers and callees, and use a shell or an official provider CLI. |
+| Agents & teams | Agents & teams | Role instructions, tool permissions and memory, plus saved teams with their dependency graph and a team builder. |
+| Tasks & runs | Tasks, Task board, Run library | The task form (one agent, one team or several ticked agents), coordination cards, and saved run records. |
+| Knowledge | Memory, Imported sessions, Skill Foundry | Notes and recall, reviewed transcript imports, and source-grounded skills. |
+| Tools | Studio, Visualizations | Local asset edits and exports, and saved charts and graphs with their sources. |
+| Settings | Connections, Appearance, About | Model accounts and routes, themes and text size, and the system diagram and guide. |
+
+| Shortcut | Action |
 | --- | --- |
-| Workspace | Task setup, a planning proposal, activity, approvals and cancellation. |
-| Agents | Role instructions, tool permissions and memory selections. |
-| Run library | Saved agent records, transcripts and memory extraction. |
-| Memory | Save notes, preview recall, edit/archive notes and review proposals. |
-| Connections | Provider/account selection, model routes and advanced MCP settings. |
-| Terminal | An interactive shell or a selected official provider CLI session. |
-| Visualizations | Saved charts, graphs, images and optional 3D views with source records and exports. |
-| Project files | Browse and edit accessible project text files. |
-| Code map | Query a separately configured local code index. |
-| Studio | Register local assets, review typed edits, export derivatives and inspect jobs. |
-| Skill Foundry | Author or generate a source-grounded draft, inspect it and approve publication. |
-| Task board | Human and agent coordination cards alongside recent run evidence. |
-| Sessions | Import selected transcript text and prepare a new task from reviewed messages. |
-| About | System diagram and bundled visual guide. |
+| ⌘K / Ctrl+K | Search views and commands (themes, panels, new conversation) |
+| ⌘B / Ctrl+B | Collapse or expand the sidebar |
+| ⌘⇧I / Ctrl+Shift+I | Show or hide the inspector |
+| ⌘J / Ctrl+J | Show or hide the terminal dock |
+| Escape | Close the command palette or a drawer |
 
-Use **Go to…**, **⌘K** on macOS or **Ctrl+K** elsewhere to search workspace names. Type to filter, use the arrow keys to move between results, press Enter to open one, and Escape to close the palette. This searches navigation commands; use project search for file contents.
+**Focus mode** (the corner-arrows button in the top bar) hides the sidebar and
+inspector. The terminal can live in its own view or in a dock along the bottom:
+select **Terminal** in the status bar. The running shell keeps its output when
+it moves.
+
+On first launch **Home** shows a short setup checklist: choose how you will work
+(development, research, creative or general), connect a model, confirm the
+project folder, choose an appearance and start a conversation. Each item checks
+the real configuration. **Skip setup** hides the checklist; **Show the setup
+checklist** brings it back. Offline demo replies are scripted, not live AI, and
+are labelled that way wherever you can turn them on.
+
+In the desktop app, **Home › Projects** lists folders opened before and
+**Open another project…** switches folders. Both use the same unsaved-changes
+check as **File › Open Project**.
+
+Use **Go to…**, **⌘K** on macOS or **Ctrl+K** elsewhere to search views and commands, including theme changes and panel toggles. Type to filter, use the arrow keys to move between results, press Enter to choose one, and Escape to close the palette. This searches navigation commands; use project search for file contents.
 
 In **Project files**, the **File list width** slider adjusts the list/editor split from 25% to 65%. The browser remembers the value for the dashboard port. Narrow windows use the stacked layout.
 
@@ -222,9 +250,10 @@ In **Project files**, the **File list width** slider adjusts the list/editor spl
 
 <img src="assets/guide/mobile.png" width="390" alt="Actual NexusIDE browser view at 390 pixels wide, showing stacked task controls and horizontally scrollable navigation.">
 
-*Panels stack vertically. Scroll the top navigation horizontally and scroll below
-the task form to reach activity and approvals. This is a narrow browser layout,
-not a separate phone app or remote-access service.*
+*Below 900 pixels the sidebar becomes a drawer: open it with the menu button in
+the top bar. Below 1,180 pixels the inspector also opens as a drawer from the
+right, so the main view keeps its width. Panels stack vertically. This is a
+narrow browser layout, not a separate phone app or remote-access service.*
 
 A phone on the same Wi-Fi cannot reach the default loopback server. Resize the
 browser on the host computer to reproduce the layout.
@@ -251,6 +280,108 @@ quality. Start with the default architect rather than an agent with external gra
 
 After configuring a real model, uncheck **Offline demo** before running a real task.
 **Cancel task** stops future work; it does not revert writes already completed.
+
+### 2.4 Talk with agents in Chat
+
+![Actual Chat screenshot of a synthetic project: the conversation list, an offline-demo reply from architect, a proposed handoff to reviewer, the independent review shortcut and the run graph drawn from recorded events.](assets/guide/chat.png)
+
+The dashboard opens on **Chat**. Choose an agent, type a message and press
+Enter (Shift+Enter adds a line). Replies stream into the conversation as the
+run proceeds, and every conversation is saved in this project's
+`.nexus/storage.sqlite`, so it is still there after you restart the dashboard
+or the macOS app. **Stop reply** cancels the model request and any tool work
+that supports cancellation. Text that had already streamed stays in the
+conversation, marked as a partial reply that was not checked, and it is never
+sent back to a model as context. The run record is kept.
+A reply whose dashboard process stopped mid-run is shown as **Interrupted**,
+never as completed, and nothing is replayed.
+
+- **Offline demo** is checked by default. It runs the scripted demo, not a
+  model; clear it to use your configured connection.
+- **Model profile** sets the connection for this conversation only. Choosing
+  one before your first message starts the conversation with it. The first
+  entry names the agent's route, or says "no model set up". If the project has
+  no saved profiles, a note links to **Connections**, where **Use this model**
+  saves one. Switching
+  to a cloud or subscription profile asks you to confirm where future messages
+  will go and how they are billed, and the switch is recorded on the
+  conversation. Nexus never falls back to another provider, account or region.
+- **@mentions**: a message that starts with `@reviewer` goes to that agent.
+  Later mentions, such as "then ask @reviewer to challenge it", become a
+  handoff proposal after the reply. Preview it in **Evidence and actions**:
+  the preview lists the receiving agent's own permissions and tools, the
+  budget, and exactly what is sent (the reply under review, your original
+  request and evidence receipts, not the whole transcript). Approve it to
+  start. Command access never carries over. An unknown name such as `@ghost`
+  is refused and nothing is sent.
+- **Allow web sources** lets the agent search for candidate links, request one
+  public HTTPS page or check a YouTube or Vimeo link. Each search query and
+  each URL needs your approval.
+
+**Sources, links and videos.** Links in a reply are labelled **retrieved**
+only when that run actually fetched the page. Every other link is an
+**unverified** suggestion. In **Evidence and actions** you can open a source in
+your browser (the macOS app hands HTTPS links to your default browser),
+retrieve an unverified page yourself, or **Recheck** a source: if its content
+changed, the earlier citation is marked stale. Video cards show what the
+provider's oEmbed endpoint reports (title, channel and, for Vimeo, duration).
+Nexus loads no thumbnails and does not download captions or summarize what a
+video says.
+
+**Find sources.** **Find sources…** on a reply searches for candidate links.
+You see the exact query and the provider before anything is sent, and the
+results are listed as suggestions with the provider's title and snippet. A
+result becomes evidence only after you choose **Retrieve and verify** (or
+**Check video metadata**) and that request succeeds. Two providers are built
+in:
+
+| Provider | Key | What it finds |
+| --- | --- | --- |
+| Wikipedia search | none | English Wikipedia article titles and snippets |
+| Brave Search | `BRAVE_SEARCH_API_KEY` | Web and video results; queries count against your Brave subscription |
+
+Agents use Wikipedia unless the project sets `"webSearch": { "provider":
+"brave" }` in `.nexus/config/project.json`. A failed search never switches to
+the other provider. Searches are limited to ten a minute.
+
+Wikipedia articles appear in search results but cannot currently be retrieved.
+Nexus applies every robots.txt group, including rules written for other named
+bots, and Wikipedia's robots.txt blocks several bots from the whole site. Open
+those results in your browser instead.
+
+**Video players.** **Load player** on a checked video loads the provider's own
+player in the card: YouTube's privacy-enhanced player from
+`youtube-nocookie.com`, or Vimeo's player with do-not-track. Nothing loads
+until you select it, nothing autoplays, and the dashboard's content policy
+allows frames from those two hosts only. Loading the player sends your IP
+address and the dashboard's local address to that provider. In the macOS app,
+the player's own links (such as "Watch on YouTube") open in your default
+browser.
+
+**Transcripts.** Nexus never fetches captions. If you have a transcript you
+are allowed to use, **Add transcript…** accepts WebVTT, SRT or pasted text with
+`0:00` style timestamps. API keys, tokens and passwords are redacted before it
+is saved, and the card says how many redactions were made. The transcript is
+labelled as supplied by you and not checked against the video. Timestamps link
+to that point in the video. An agent in the conversation can read it only by
+asking, and you approve each read. **Remove transcript** deletes it from the
+project.
+
+**Memory and run graph.** **Memory and run** lists the notes a reply used,
+with the revision it saw. Notes edited or deleted since then are flagged.
+**Run graph** draws the reply and its recorded tool requests, approvals,
+sources, handoff proposals and handoff replies as a tree. Each box shows the
+step type and state (requested, approved, executed, verified, blocked,
+cancelled or inferred); dashed boxes are proposals that have not run. The list
+under the diagram links each step to its run record. Tool completion is not
+independent verification of the result.
+
+**Independent review.** **Request independent review** on a finished reply
+opens the handoff preview for a different agent, preferring one whose name
+includes "review". The reviewer gets a fresh context: the reply, your original
+request and the evidence receipts, with its own permissions. It is asked to
+check each claim against the evidence and give a verdict. The author never
+reviews its own reply, and accepting the result is still your decision.
 
 ## 3. Connect a model
 
@@ -294,6 +425,22 @@ terminal containing your exports:
 Finder and `open -a NexusIDE` do not reliably supply that terminal's exports.
 Changing exports requires fully quitting and relaunching the runtime from the
 configured terminal. **Refresh providers** only checks its existing environment.
+
+**Or save keys in the macOS Keychain** so the app works however you open it.
+In **Connections**, open **Save provider keys in the macOS Keychain**:
+
+- Enter a key name such as `ANTHROPIC_API_KEY` (numbered accounts such as
+  `ANTHROPIC_API_KEY2` work too), paste the key and select **Save in
+  Keychain**. It is used straight away and loads every time NexusIDE starts.
+- Or select **Import keys from my shell…**. NexusIDE runs your login shell once,
+  so the exports in files such as `~/.zshrc` are read, and copies only the
+  provider key variables it recognises into the Keychain. Placeholders such as
+  `your-key-here` are skipped. Values are never shown.
+
+Keys are stored in your login Keychain, not in project files, and the page
+only ever shows their names. A key exported in the terminal that started
+NexusIDE takes precedence for that session. **Remove** deletes a key from the
+Keychain.
 
 ### 3.3 Set Windows user environment variables
 
@@ -669,7 +816,27 @@ nexus plan "Improve error handling without changing the public parser API"
 
 This stores a plan and validated team; it does not execute the plan.
 
-### 5.3 Define a small team yourself
+### 5.3 Pick several agents in the dashboard
+
+Use this when you already know which agents should work on a goal.
+
+1. In **Tasks**, select **Use several agents**.
+2. Tick two to eight agents. They run in the order you tick them, and the number on each agent shows its place.
+3. Choose **One after another** to have each agent build on the previous agent's report, or **Side by side** to have each agent work on its own so you can compare the results.
+4. Describe the goal and select **Run task**.
+
+Nexus saves your choice as a team named after its agents, such as
+`relay-architect-coder-reviewer-…` (one after another) or `panel-…` (side by
+side), and runs it like any other team. Ticking the same agents again reuses
+that team, and it stays available under **Agent or team**. A step whose agent
+can change files, run commands or use external tools waits for your approval,
+and file and command approvals still apply inside each step. Side-by-side agents
+that change files take turns, because they share the workspace.
+
+With agents ticked, **Plan this task first →** proposes a plan that uses only
+those agents.
+
+### 5.4 Define a small team yourself
 
 Save as `parser-fix.team.json`:
 
@@ -694,7 +861,7 @@ Workflows require version 1, unique IDs, existing agent names and an acyclic
 1–30-step dependency graph. The step approval flag gates the stage; it does not
 replace file or command approvals.
 
-### 5.4 Add independent review
+### 5.5 Add independent review
 
 ```sh
 nexus extras install review
@@ -720,7 +887,7 @@ This team uses a shared workspace, cannot run in offline demo or per-stage
 `--isolated` mode, and does not support checkpoint resume. Final inspection does
 not start an automatic repair loop. See [independent review](independent-review.md).
 
-### 5.5 Continue a safe checkpoint
+### 5.6 Continue a safe checkpoint
 
 ![Checkpoint diagram showing explicit opt-in, saved boundaries, inspection after stopping, unchanged-input validation, reuse of completed stages and a new linked continuation record.](assets/guide/checkpoint-resume.svg)
 
@@ -749,7 +916,7 @@ A crashed workflow must first be confirmed orphaned using the recovery commands
 in [section 15](#15-back-up-restore-and-upgrade). Checkpoints store fingerprints,
 not full copies of files or external state. Full rules: [workflow checkpoints](workflow-checkpoints.md).
 
-### 5.6 Use Git worktrees deliberately
+### 5.7 Use Git worktrees deliberately
 
 Worktrees require an existing Git repository with a committed starting revision:
 
@@ -1428,21 +1595,50 @@ vector service. A truncated result does not establish complete coverage.
 
 ![Six-step Code map tour illustrating connection consent, loading a scoped index, searching a symbol, following callers and callees, and opening the current source.](assets/guide/code-map-tour.svg)
 
-**Code map** uses a separately configured local `codebase-memory-mcp` backend.
-It does not create a second graph engine or automatically build every index.
-Follow [backend setup](codegraph.md) and [view requirements](code-map.md).
+**Code map** uses a local `codebase-memory-mcp` executable. NexusIDE does not
+download it or build a second graph engine; a parser, not a model, finds which
+functions call which. See [backend setup](codegraph.md) and
+[view requirements](code-map.md).
 
-1. Open the tab and review its executable and source scope.
-2. Check **Allow** and select **Load indexes**.
-3. Select an approved source-scoped index.
-4. Enter a function/symbol and choose **Find symbol**.
+**Set it up for a project.** If the tab says it is not set up, select **Set up
+Code map…**. NexusIDE suggests copies it finds on `PATH`, in common folders or
+that you approved in another project; you can also paste the absolute path of
+a reviewed copy. **Check executable** shows its size and SHA-256 without
+running it. If the executable is in a protected folder such as Downloads or
+Documents, macOS asks whether NexusIDE may access that folder; the check waits
+until you answer. Choose the folder to index (a source folder such as `src` is
+suggested), tick the approval and select **Set up Code map**. Your approval
+covers that exact file: if the executable is replaced, Code map asks again.
+
+1. Tick **Allow the displayed local process** for this view.
+2. Select **Build index** the first time and after larger changes. It runs the
+   indexer once, can be cancelled, and stores the index in
+   `.nexus/codegraph-cache`. A small folder takes about 20 seconds.
+3. Select **Load indexes**, then choose the index.
+4. Enter a function or symbol and choose **Find symbol**.
 5. Select a result, then inspect **Callers → Selected function → Callees**.
 6. Open the source link and verify the relationship in current code.
 
-Callers invoke the selected function; callees are invoked by it. Select a related
-symbol to continue. Direct edges are limited and can be inferred; confidence is
-not proof. Index line numbers can drift after edits. Missing edges do not show
-that code is unused or untested. The user-operated view makes no model request.
+The first query starts the tool and takes several seconds. Later queries reuse
+that session and return in well under a second; it closes after 90 seconds
+without use.
+
+Callers invoke the selected function; callees are invoked by it. Direct edges
+are limited and can be inferred; confidence is not proof. Index line numbers
+can drift after edits. Missing edges do not show that code is unused or
+untested.
+
+**Explain with a model.** Under a selected function, choose a saved model
+profile and select **Preview what will be sent**. The preview shows the exact
+message (the function's lines from the current file, numbered, plus its direct
+callers and callees from the index), where it goes and how it is billed. A
+local Ollama profile keeps it on this computer. Configured secrets are
+redacted first. **Send and explain** sends only that previewed message; if the
+code, index or profile changes in between, you are asked to preview again.
+The answer is labelled as the model's interpretation. Line citations such as
+`L76-L109` that fall inside the excerpt become links to the source; citations
+outside it are marked as possibly wrong. Each explanation is saved in
+`.nexus/code-explanations`.
 
 ## 15. Back up, restore and upgrade
 
@@ -1824,13 +2020,13 @@ Humans can move cards through `todo`, `doing`, `review`, `done` and `archived`, 
 
 ### Imported sessions and context handoff
 
-In **Sessions**, select a project-local Claude-style `.jsonl` transcript and approve its import. Only supported user/assistant text is copied, with the source hash and parser coverage. Tool records are not execution evidence. Imports are limited to 1 MB and 2,000 records; individual messages and the eventual handoff are bounded, with explicit truncation flags. Identical source hashes are deduplicated, with a limit of 100 saved imports. Credential-pattern redaction is best effort, so review private content yourself before any model transfer. The source transcript is retained unchanged.
+In **Sessions**, select a project-local Claude-style `.jsonl` transcript and approve its import. Only supported user/assistant text is copied, with the source hash and parser coverage. Tool records are not execution evidence. Imports are limited to 1 MB and 2,000 records; individual messages and the eventual handoff are bounded, with explicit truncation flags. Identical source hashes are deduplicated, with a limit of 100 saved imports. Credential-pattern redaction is best effort, so review private content yourself before any model transfer. New imports retain physical JSONL source line numbers, including blank lines, and redact Bearer/Basic authorization values before storage. Existing imported copies are not retroactively scrubbed; remove and reimport a copy if needed. The source transcript is retained unchanged.
 
 Search imported text, select messages and enter a goal. **Prepare selected context in Tasks** places a bounded context packet into a new task draft. Review the text, target agent, account, permissions and budgets before running it. This action does not resume the original vendor session, transfer credentials or automatically execute a task. **Remove imported copy** removes Nexus's copy while retaining the original file. Native Nexus histories remain in **Run library**.
 
 ### Recorded-action assurance
 
-In **Run library → Recorded-action assurance**, enter a stored run ID and choose **Audit stored run**. The read-only checker looks for missing dispatcher evidence, ungranted completed calls, and approvals that do not match recorded arguments. Results are `BLOCK`, `INCONCLUSIVE` or `CLEAR` for the implemented rule and recorded coverage. `CLEAR` does not establish model correctness, complete policy compliance or tamper-proof provenance. Local run records are not cryptographically authenticated. Legacy or incomplete evidence can be inconclusive. The checker does not repair production permissions or send traces to an external judge.
+In **Run library → Recorded-action assurance**, enter a stored run ID and choose **Audit stored run**. The read-only checker looks for missing dispatcher evidence, orphaned approvals/completions, duplicate completion identities, ungranted completed calls, and approvals that do not match recorded arguments. Connection approvals without dispatcher identities remain inconclusive rather than being certified as covered. Results are `BLOCK`, `INCONCLUSIVE` or `CLEAR` for the implemented rule and recorded coverage. `CLEAR` does not establish model correctness, complete policy compliance or tamper-proof provenance. Local run records are not cryptographically authenticated. Legacy or incomplete evidence can be inconclusive. The checker does not repair production permissions or send traces to an external judge.
 
 
 ### Find and compose published skills
@@ -1848,7 +2044,7 @@ Astryx was assessed before distribution as a reference for consistent controls, 
 
 The Workspace timeline separates tool attempts, successful returns, failures and denied approvals. Expand **Full activity and model responses** for the underlying output. A finished execution still needs result review; it is not proof that the requested outcome passed independent tests. A failed or denied action prevents successful final status until the same action succeeds. An alternative approach with different arguments remains unresolved automatically: inspect the output and start a continuation when appropriate.
 
-Use **Theme** beside the workspace breadcrumb to choose System, Dark or Light. The choice is stored locally in the browser profile. All existing workspaces remain available in the grouped navigation and the **Go to…** command palette.
+Use **Theme** in the top bar, or **Settings › Appearance**, to choose System or one of eight themes: Nexus Midnight, Nordic Light, Graphite, Ocean, Forest, Warm Paper, Aurora and High Contrast. System follows macOS with Nexus Midnight or Nordic Light. Appearance also sets the text size (14 to 18 px), motion (follow macOS, reduce, or allow) and whether the terminal matches the theme. These choices are saved for your user account in `~/.nexus/preferences/appearance.json` and apply in every project; they are not stored with project data. Every theme's colour pairs meet WCAG 2.2 AA contrast, which the test suite checks. All existing workspaces remain available in the grouped navigation and the **Go to…** command palette.
 
 
 ### Review approvals from any workspace

@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "suite": "nexus-device-acceptance-evidence-v1",
+  "at": "2026-12-01T03:52:12.458Z",
+  "verified": true,
+  "syntheticWorkspace": true,
+  "cleanMachineVerified": false,
+  "releaseCertified": false,
+  "environment": {
+    "kind": "development-machine-rehearsal",
+    "platform": "darwin",
+    "arch": "arm64",
+    "osRelease": "27.2.0"
+  },
+  "checks": [
+    {
+      "name": "artifact-metadata-and-digests",
+      "status": "passed"
+    },
+    {
+      "name": "macos-native-architecture",
+      "status": "passed"
+    },
+    {
+      "name": "disk-image-integrity",
+      "status": "passed"
+    },
+    {
+      "name": "application-code-signature",
+      "status": "passed"
+    },
+    {
+      "name": "read-only-disk-image-install-source",
+      "status": "passed"
+    },
+    {
+      "name": "install-copy-and-native-bootstrap",
+      "status": "passed"
+    },
+    {
+      "name": "relaunch-preserves-project-history-and-agents",
+      "status": "passed"
+    },
+    {
+      "name": "app-replacement-preserves-state",
+      "status": "passed"
+    },
+    {
+      "name": "uninstall-app-retains-project-and-application-data",
+      "status": "passed"
+    },
+    {
+      "name": "restore-app-and-reopen-retained-data",
+      "status": "passed"
+    },
+    {
+      "name": "closed-state-backup-and-separate-location-restore",
+      "status": "passed"
+    },
+    {
+      "name": "isolated-install-lifecycle",
+      "status": "passed"
+    },
+    {
+      "name": "disk-image-detached",
+      "status": "passed"
+    }
+  ],
+  "unperformed": [
+    {
+      "name": "clean-machine-first-launch",
+      "status": "not-run",
+      "reason": "Requires a clean Mac or fresh VM snapshot, not this development machine."
+    },
+    {
+      "name": "download-quarantine-gatekeeper",
+      "status": "not-run",
+      "reason": "Requires a real downloaded release and default Gatekeeper first launch; code signature verification is not equivalent."
+    },
+    {
+      "name": "notarization-ticket-validation",
+      "status": "not-run",
+      "reason": "Report notarization status is a claim; independent final-ticket validation belongs to the signing/clean-device acceptance workflow."
+    },
+    {
+      "name": "fresh-user-no-developer-tools",
+      "status": "not-run",
+      "reason": "A scrubbed subprocess PATH does not establish a fresh OS user or absence of installed tools."
+    },
+    {
+      "name": "offline-network-disabled",
+      "status": "not-run",
+      "reason": "The rehearsal uses demo mode with no provider calls, but does not disable the machine network."
+    },
+    {
+      "name": "macos-permissions-and-denial",
+      "status": "not-run",
+      "reason": "Requires interactive folder permission and denial/recovery checks on the clean device."
+    },
+    {
+      "name": "native-ui-accessibility",
+      "status": "not-run",
+      "reason": "Requires visual, keyboard and assistive-technology checks."
+    },
+    {
+      "name": "supported-os-and-architectures",
+      "status": "not-run",
+      "reason": "Requires native Intel/Apple Silicon and minimum/current macOS coverage for each advertised artifact."
+    },
+    {
+      "name": "cross-version-upgrade",
+      "status": "not-run",
+      "reason": "No differently versioned previous app was supplied; same-version app replacement is not migration coverage."
+    }
+  ],
+  "artifact": {
+    "version": "0.4.0",
+    "arch": "arm64",
+    "signing": "ad-hoc",
+    "reportedNotarized": false,
+    "notarizationIndependentlyVerified": false,
+    "sourceRevision": "fd6c8c110d969dc4945dab24fec11d40b566d28a",
+    "sourceDirty": true,
+    "reportSha256": "138cfdcae89012b2a8bd190a1d9df3d8161d66f370518852991fd9d460539f00",
+    "dmgSha256": "d1a0b44f354f6ae475f7d550793cf7063d2b1369e62b3372ca115b5c53554b33",
+    "bundledNodeSha256": "0fbd19ac183dc3a711e86a313b522f61484c10a84c0821e7ec23abf080673bb5"
+  },
+  "upgrade": {
+    "mode": "same-version-replacement",
+    "fromVersion": "0.4.0",
+    "toVersion": "0.4.0"
+  },
+  "lifecycle": {
+    "runStatus": "completed",
+    "isolatedHome": true,
+    "scrubbedPath": true,
+    "temporaryDataRemoved": true
+  },
+  "deviceObservation": {
+    "os": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+    "accountIsAdmin": true,
+    "developerToolsAtKnownLocations": [
+      "/usr/local/bin/node",
+      "/opt/homebrew/bin/brew",
+      "/Library/Developer/CommandLineTools",
+      "/Applications/Xcode.app"
+    ],
+    "developerToolsAbsentVerified": false,
+    "dmgQuarantineAttributePresent": null,
+    "gatekeeperAssessment": {
+      "exitCode": 3,
+      "stopped": null,
+      "accepted": false
+    },
+    "firstFinderLaunchVerified": false
+  },
+  "manualEvidenceRequired": "Attach the completed docs/release-testing.md matrix from the independent device. Keep not-run checks explicit. This receipt covers automated checks only."
+}

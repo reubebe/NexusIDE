@@ -26,16 +26,27 @@ import { executeTool } from './tools.js';
 import { createHash } from 'node:crypto';
 import { acquireWorkspace } from './locks.js';
 import { planTask } from './planner.js';
+import { composeTeam, pickedAgentNames, saveTeam } from './team-compose.js';
+import { APPEARANCE_DEFAULTS, loadAppearance, saveAppearance, validateAppearance, loadUiState, updateUiState } from './ui-preferences.js';
+// What the inspector needs to show a team run: its steps and their dependencies.
+const teamSummary = workflow => ({ name: workflow.name, steps: workflow.steps.map(({ id, agent, dependsOn, approval }) => ({ id, agent, dependsOn: dependsOn || [], approval: approval === true })) });
 import { rebuildMemoryIndex } from './semantic-memory.js';
 import { commandEnvironment } from './process.js';
 import { discoverProviders, discoverModels, applyProviderSelection } from './provider-catalog.js';
-import { codeMapStatus, queryCodeMap } from './code-map.js';
+import { codeMapStatus, queryCodeMap, closeAllCodeMapSessions } from './code-map.js';
+import { codeMapSetupOptions, inspectExecutable, configureCodeMap, buildCodeIndex, removeCodeIndex } from './code-map-setup.js';
+import { previewExplanation, explainSymbol } from './code-explain.js';
+import { keychain as defaultKeychain, keyBases } from './keychain.js';
 import { createVisualArtifact, importArtifact, listArtifacts, readArtifact, removeArtifact } from './artifacts.js';
 import { projectFiles, projectPins } from './project-files.js';
 import { visualReviewProfiles, reviewVisualArtifact } from './visual-review.js';
 import { deepScanSkillFiles } from './deep-skill-scan.js';
 import { visualToolStatus, previewVisualToolConfig, configureVisualTool } from './visual-integrations.js';
 import { listCliAccounts, saveCliAccount, removeCliAccount, cliAccountLaunch } from './cli-accounts.js';
+import { createThreadApi } from './thread-api.js';
+import { createThreadStreams } from './thread-stream.js';
+import { projectIdentity } from './conversations.js';
+import { verifyProvider } from './provider-verification.js';
 
 // Public help contains bundled, non-project assets only. Never resolve a request
 // path against the workspace or use a directory-wide static file fallback.
@@ -43,14 +54,14 @@ const publicAssets = new Map([
   ['/', ['ui/index.html', 'text/html']],
   ['/guide', ['ui/guide.html', 'text/html']],
   ['/user-guide.md', ['docs/user-guide.md', 'text/plain']],
-  ...['app.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
+  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
   ['/vendor/xterm.mjs', ['node_modules/@xterm/xterm/lib/xterm.mjs', 'text/javascript']],
   ['/vendor/addon-fit.mjs', ['node_modules/@xterm/addon-fit/lib/addon-fit.mjs', 'text/javascript']],
   ['/vendor/xterm.css', ['node_modules/@xterm/xterm/css/xterm.css', 'text/css']],
   ['/visual-spec.js', ['src/visual-spec.js', 'text/javascript']],
   ...['three.module.js', 'three.core.js'].map(name => ['/vendor/' + name, ['node_modules/three/build/' + name, 'text/javascript']]),
   ...['style.css', 'guide.css'].map(name => ['/' + name, ['ui/' + name, 'text/css']]),
-  ...['brand/nexus-symbol.svg', 'illustrations/architecture.svg'].map(name => ['/' + name, ['ui/' + name, 'image/svg+xml']]),
+  ...['brand/nexus-symbol.svg', 'brand/nexus-symbol-light.svg', 'brand/nexus-symbol-mono.svg', 'brand/nexus-lockup-dark.svg', 'brand/nexus-lockup-light.svg', 'illustrations/architecture.svg'].map(name => ['/' + name, ['ui/' + name, 'image/svg+xml']]),
   ...['task-flow.svg', 'research-flow.svg'].map(name => ['/guide-assets/' + name, ['docs/assets/guide/' + name, 'image/svg+xml']]),
   ...['workspace.png', 'agent-memory.png', 'memory.png', 'about.png', 'mobile.png'].map(name => ['/guide-assets/' + name, ['docs/assets/guide/' + name, 'image/png']]),
 ]);
@@ -67,7 +78,13 @@ export async function readJsonBody(req) {
   return JSON.parse(Buffer.concat(chunks, bytes).toString('utf8') || '{}');
 }
 
-export async function startServer({ root, port = 4317, accountHome }) {
+export async function startServer({ root, port = 4317, accountHome, preferencesHome, evidence, keychain: keys = defaultKeychain }) {
+  // Appearance persists only when an entry point names the person's home
+  // folder. Servers started by tests and scripts keep it in memory, so they
+  // can never overwrite someone's saved theme.
+  let memoryAppearance = { ...APPEARANCE_DEFAULTS };
+  const getAppearance = () => preferencesHome ? loadAppearance(preferencesHome) : structuredClone(memoryAppearance);
+  const putAppearance = async input => preferencesHome ? saveAppearance(preferencesHome, input) : (memoryAppearance = validateAppearance(input));
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid port.');
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const token = randomBytes(32).toString('hex');
@@ -75,6 +92,7 @@ export async function startServer({ root, port = 4317, accountHome }) {
   let terminal;
   let origin, launching = false, terminalStarting = false, closing = false;
   const executions = new Set(), requestControllers = new Set();
+  const instance = randomUUID(), hub = createThreadStreams();
   let terminalStart;
   const body = readJsonBody;
   const send = (res, status, value) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
@@ -98,11 +116,52 @@ export async function startServer({ root, port = 4317, accountHome }) {
     try { return await pending; }
     finally { executions.delete(pending); requestControllers.delete(controller); res.off('close', abort); }
   }
+  const clip = value => typeof value === 'string' && value.length > 4000 ? value.slice(0, 4000) + '…' : value;
+  // One approval path for tasks and conversations. The browser can only answer
+  // a pending request by id; it never constructs or widens the request itself.
+  function createApprove(id, controller, job) {
+    return (request, { signal = controller.signal } = {}) => new Promise(resolve => {
+      signal = AbortSignal.any([controller.signal, signal]);
+      const approvalId = randomUUID();
+      const finish = allow => {
+        const a = approvals.get(approvalId); if (!a) return;
+        clearTimeout(a.timer); approvals.delete(approvalId); signal.removeEventListener('abort', abort);
+        if (job.threadId) hub.publish(job.threadId, { type: 'approval-resolved', turnId: job.turnId, approvalId, allowed: allow === true });
+        resolve(allow);
+      };
+      const abort = () => finish(false);
+      approvals.set(approvalId, { id: approvalId, job: id, request, resolve: finish, timer: setTimeout(() => finish(false), 300000) });
+      if (job.threadId) hub.publish(job.threadId, { type: 'approval', turnId: job.turnId, approval: { id: approvalId, request: Object.fromEntries(Object.entries(request || {}).map(([k, v]) => [k, clip(v)])) } });
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+    });
+  }
+  async function launchJob(kind, prepare) {
+    if (launching || [...jobs.values()].some(j => j.status === 'running')) throw Object.assign(new Error('Wait for or cancel the active dashboard task.'), { status: 409 });
+    launching = true;
+    try {
+      if (jobs.size > 100) jobs.delete(jobs.keys().next().value);
+      const id = randomUUID(), controller = new AbortController();
+      const job = { id, kind, status: 'running', events: [], controller };
+      const approve = createApprove(id, controller, job);
+      const { execute, finalize } = await prepare({ id, job, controller, approve });
+      if (closing) { controller.abort(); await finalize?.({ status: 'cancelled', error: 'Dashboard is shutting down.' }); throw new Error('Dashboard is shutting down.'); }
+      jobs.set(id, job);
+      const execution = execute()
+        .then(result => { job.status = result.status; job.result = result.id; if (result.workflow) job.plan = result.workflow; return { status: job.status, result }; })
+        .catch(error => { job.status = controller.signal.aborted ? 'cancelled' : 'failed'; job.error = error.message; return { status: job.status, error: error.message }; })
+        .then(outcome => finalize?.(outcome)).catch(() => {});
+      executions.add(execution);
+      void execution.finally(() => executions.delete(execution));
+      return job;
+    } finally { launching = false; }
+  }
+  const threads = createThreadApi({ root, accountHome, body: readJsonBody, send, launchJob, requestOperation, hub, instance, jobs, evidence });
   const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     try {
       if (closing) return send(res, 503, { error: 'Dashboard is shutting down.' });
       if (req.headers.host !== new URL(origin).host) return send(res, 403, { error: 'Invalid host.' });
@@ -118,7 +177,8 @@ export async function startServer({ root, port = 4317, accountHome }) {
       const supplied = Buffer.from(req.headers.authorization?.replace(/^Bearer /, '') || '');
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(res, 401, { error: 'Open the dashboard using the URL printed by nexus serve.' });
-      if (req.method === 'GET' && pathname === '/api/state') return send(res, 200, { root, version, agents: await listAgents(root), skills: await listSkills(root), runs: await summary('runs'), workflows: await summary('workflows'), teams: await listState(root, 'teams'), memories: await recall(root), jobs: [...jobs.values()].map(({ controller, ...j }) => j), approvals: [...approvals.values()].map(({ resolve, timer, ...a }) => a) });
+      if (await threads(req, res, url)) return;
+      if (req.method === 'GET' && pathname === '/api/state') return send(res, 200, { root, projectId: await projectIdentity(root), version, agents: await listAgents(root), skills: await listSkills(root), runs: await summary('runs'), workflows: await summary('workflows'), teams: await listState(root, 'teams'), memories: await recall(root), jobs: [...jobs.values()].map(({ controller, ...j }) => j), approvals: [...approvals.values()].map(({ resolve, timer, ...a }) => a) });
       if (req.method === 'POST' && pathname === '/api/agent-library') {
         const result = await writeConfiguration(() => initializeWorkspace(root));
         return send(res, 200, result);
@@ -134,6 +194,12 @@ export async function startServer({ root, port = 4317, accountHome }) {
       if(req.method==='GET'&&pathname==='/api/web-sources')return send(res,200,await listWebSources(root));
       if(req.method==='POST'&&pathname==='/api/web-sources'){const input=await body(req);return send(res,201,await requestOperation(res,signal=>acquireWebSource(root,input,{signal})));}
       if (req.method === 'GET' && pathname === '/api/accounts') return send(res,200,await accountOverview(root,{home:accountHome}));
+      if (req.method === 'POST' && pathname === '/api/accounts/check') {
+        // Bounded synthetic probe of one saved profile; remote checks may incur charges.
+        const input = await body(req);
+        if (!input || input.approved !== true || typeof input.profile !== 'string') throw new Error('Approve the synthetic connection test for one profile first.');
+        return send(res, 200, await requestOperation(res, signal => verifyProvider(root, safeName(input.profile), { signal })));
+      }
       if (req.method === 'PUT' && pathname === '/api/accounts') { const input=await body(req);return send(res,200,await writeConfiguration(()=>updateAccountProfile(root,input))); }
       const assuranceRoute=pathname.match(/^\/api\/assurance\/([a-f0-9-]{36})$/);
       if(req.method==='GET'&&assuranceRoute)return send(res,200,await auditRun(root,assuranceRoute[1]));
@@ -199,9 +265,30 @@ export async function startServer({ root, port = 4317, accountHome }) {
       if (req.method === 'GET' && artifactRoute) return send(res, 200, await readArtifact(root, artifactRoute[1]));
       if (req.method === 'DELETE' && artifactRoute) { await writeConfiguration(() => removeArtifact(root, artifactRoute[1])); return send(res, 200, { deleted: true }); }
       if (req.method === 'GET' && pathname === '/api/code-map') return send(res, 200, await codeMapStatus(root));
+      // Provider keys in the macOS Keychain. Responses carry key names only.
+      if (req.method === 'GET' && pathname === '/api/keys') return send(res, 200, { ...(await keys.status()), names: keyBases() });
+      if (req.method === 'PUT' && pathname === '/api/keys') {
+        const input = await body(req);
+        if (!input || Object.keys(input).some(k => !['name', 'value'].includes(k))) throw new Error('Unsupported option.');
+        return send(res, 200, await keys.save(input.name, input.value));
+      }
+      if (req.method === 'POST' && pathname === '/api/keys/import-shell') { const input = await body(req); return send(res, 200, await keys.importFromShell({ approved: input?.approved })); }
+      const keyRoute = pathname.match(/^\/api\/keys\/([A-Z][A-Z0-9_]{0,63})$/);
+      if (req.method === 'DELETE' && keyRoute) return send(res, 200, await keys.remove(keyRoute[1]));
+      if (req.method === 'GET' && pathname === '/api/code-map/setup') return send(res, 200, await codeMapSetupOptions(root));
+      if (req.method === 'POST' && pathname === '/api/code-map/setup/check') {
+        const input = await body(req);
+        if (!input || Object.keys(input).some(k => k !== 'executable')) throw new Error('Unsupported option.');
+        return send(res, 200, await inspectExecutable(input.executable));
+      }
+      if (req.method === 'POST' && pathname === '/api/code-map/setup') return send(res, 200, await configureCodeMap(root, await body(req), { writeConfiguration }));
+      if (req.method === 'POST' && pathname === '/api/code-map/index/remove') { const input = await body(req); return send(res, 200, await requestOperation(res, signal => removeCodeIndex(root, input, { signal }))); }
+      if (req.method === 'POST' && pathname === '/api/code-map/index') { const input = await body(req); return send(res, 200, await requestOperation(res, signal => buildCodeIndex(root, input, { signal }))); }
+      if (req.method === 'POST' && pathname === '/api/code-map/explain/preview') { const input = await body(req); return send(res, 200, await requestOperation(res, signal => previewExplanation(root, input, { signal }))); }
+      if (req.method === 'POST' && pathname === '/api/code-map/explain') { const input = await body(req); return send(res, 200, await requestOperation(res, signal => explainSymbol(root, input, { signal, accountHome }))); }
       if (req.method === 'POST' && pathname === '/api/code-map') {
         const input = await body(req);
-        return send(res, 200, await requestOperation(res, signal => queryCodeMap(root, input, { signal })));
+        return send(res, 200, await requestOperation(res, signal => queryCodeMap(root, input, { signal, reuse: true })));
       }
       if (req.method === 'GET' && pathname === '/api/providers') return send(res, 200, { providers: discoverProviders() });
       if (req.method === 'GET' && pathname === '/api/providers/models') return send(res, 200, await requestOperation(res, signal => discoverModels(url.searchParams.get('provider'), { signal })));
@@ -344,60 +431,61 @@ export async function startServer({ root, port = 4317, accountHome }) {
       if (req.method === 'POST' && pathname === '/api/cancel') {
         const data = await body(req); jobs.get(data.id)?.controller.abort(new Error('Cancelled from dashboard.')); return send(res, 200, { cancelled: true });
       }
+      if (pathname === '/api/preferences' && req.method === 'GET') return send(res, 200, { appearance: await getAppearance(), persisted: Boolean(preferencesHome) });
+      if (pathname === '/api/preferences' && req.method === 'PUT') { const data = await body(req); return send(res, 200, { appearance: await putAppearance(data.appearance), persisted: Boolean(preferencesHome) }); }
+      if (pathname === '/api/ui-state' && req.method === 'GET') return send(res, 200, await loadUiState(root));
+      if (pathname === '/api/ui-state' && req.method === 'PATCH') return send(res, 200, await updateUiState(root, await body(req)));
+      if (pathname.startsWith('/api/teams/') && (req.method === 'GET' || req.method === 'PUT')) {
+        const name = safeName(decodeURIComponent(pathname.slice('/api/teams/'.length)));
+        if (req.method === 'GET') return send(res, 200, await loadWorkflow(root, name));
+        const data = await body(req);
+        return send(res, 200, await saveTeam({ root, workflow: { ...(data.workflow || {}), name }, overwrite: data.overwrite === true }));
+      }
       if (req.method === 'POST' && (pathname === '/api/run' || pathname === '/api/memory/distill')) {
         const data = await body(req);
         const distill = pathname === '/api/memory/distill';
         if (!distill && (typeof data.task !== 'string' || !data.task.trim() || data.task.length > 30000)) throw new Error('Provide a task under 30000 characters.');
-        if (launching || [...jobs.values()].some(j => j.status === 'running')) return send(res, 409, { error: 'Wait for or cancel the active dashboard task.' });
-        launching = true;
-        try {
-        if (jobs.size > 100) jobs.delete(jobs.keys().next().value);
-        const id = randomUUID(), controller = new AbortController();
-        const job = { id, kind: 'task', status: 'running', events: [], controller };
-        const approve = (request, { signal = controller.signal } = {}) => new Promise(resolve => {
-          signal = AbortSignal.any([controller.signal, signal]);
-          const approvalId = randomUUID();
-          const finish = allow => { const a = approvals.get(approvalId); if (!a) return; clearTimeout(a.timer); approvals.delete(approvalId); signal.removeEventListener('abort', abort); resolve(allow); };
-          const abort = () => finish(false);
-          approvals.set(approvalId, { id: approvalId, job: id, request, resolve: finish, timer: setTimeout(() => finish(false), 300000) });
-          signal.addEventListener('abort', abort, { once: true });
-          if (signal.aborted) abort();
-        });
-        const options = { root, accountHome, task: data.task, signal: controller.signal, approve, commandMode: data.sandboxImage ? 'docker' : 'host', sandboxImage: data.sandboxImage, onEvent: event => { job.events.push(event); if (job.events.length > 300) job.events.shift(); } };
-        let execute;
-        if (distill) {
-          const run = await readState(root, 'runs', `${safeName(data.runId)}.json`);
-          if (run.status !== 'completed') throw new Error('Memory distillation requires a completed run.');
-          const agent = await loadAgent(root, run.agent);
-          const provider = data.demo === true ? undefined : await routeProvider(root, agent, { providerName: data.provider, accountHome });
-          execute = async () => {
-            const draft = await draftMemory({ root, runId: data.runId, provider, demo: data.demo === true, approve, signal: controller.signal });
-            job.events.push({ type: 'text', text: `Created ${draft.candidates.length} memory candidates. Review them in Memory.`, at: new Date().toISOString() });
-            return { id: draft.id, status: 'completed' };
-          };
-        } else if (data.mode === 'plan') {
-          execute = () => planTask({ ...options, demo: data.demo === true });
-        } else if (data.team) {
-          const workflow = await loadWorkflow(root, data.team);
-          execute = () => runWorkflow({ ...options, workflow, demo: data.demo === true, allowCommands: data.allowCommands === true });
-        } else {
+        const job = await launchJob('task', async ({ id, job, controller, approve }) => {
+          const options = { root, accountHome, task: data.task, signal: controller.signal, approve, commandMode: data.sandboxImage ? 'docker' : 'host', sandboxImage: data.sandboxImage, onEvent: event => { job.events.push(event); if (job.events.length > 300) job.events.shift(); } };
+          if (distill) {
+            const run = await readState(root, 'runs', `${safeName(data.runId)}.json`);
+            if (run.status !== 'completed') throw new Error('Memory distillation requires a completed run.');
+            const agent = await loadAgent(root, run.agent);
+            const provider = data.demo === true ? undefined : await routeProvider(root, agent, { providerName: data.provider, accountHome });
+            return { execute: async () => {
+              const draft = await draftMemory({ root, runId: data.runId, provider, demo: data.demo === true, approve, signal: controller.signal });
+              job.events.push({ type: 'text', text: `Created ${draft.candidates.length} memory candidates. Review them in Memory.`, at: new Date().toISOString() });
+              return { id: draft.id, status: 'completed' };
+            } };
+          }
+          if (data.agents !== undefined && (data.agent !== undefined || data.team !== undefined)) throw new Error('Choose one agent, one team or several agents, not a mix.');
+          if (data.mode === 'plan') {
+            // Ticked agents limit which agents the planner may use.
+            const agents = data.agents === undefined ? undefined : pickedAgentNames(data.agents, { min: 1, max: 12 });
+            return { execute: () => planTask({ ...options, demo: data.demo === true, ...(agents ? { agents } : {}) }) };
+          }
+          if (data.agents !== undefined) {
+            // Several ticked agents run as a saved team, so approvals and history work as for any team.
+            const workflow = await composeTeam({ root, agents: data.agents, mode: data.teamMode ?? 'sequence' });
+            job.team = teamSummary(workflow);
+            return { execute: () => runWorkflow({ ...options, workflow, demo: data.demo === true, allowCommands: data.allowCommands === true }) };
+          }
+          if (data.team) {
+            const workflow = await loadWorkflow(root, data.team);
+            job.team = teamSummary(workflow);
+            return { execute: () => runWorkflow({ ...options, workflow, demo: data.demo === true, allowCommands: data.allowCommands === true }) };
+          }
           const agent = await loadAgent(root, data.agent);
           agent.permissions.execute = agent.permissions.execute === true && data.allowCommands === true;
           const provider = await routeProvider(root, agent, { demo: data.demo === true, accountHome });
           const config = await loadConfig(root);
           const workspace = data.worktree ? await resolveWorktree(root, data.worktree) : root;
-          execute = () => runAgent({ ...options, root: workspace, stateRoot: root, agent, provider, resume: data.resume, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000 });
-        }
-        if (closing) throw new Error('Dashboard is shutting down.');
-        jobs.set(id, job);
-        const execution = execute().then(result => { job.status = result.status; job.result = result.id; if (result.workflow) job.plan = result.workflow; }).catch(error => { job.status = controller.signal.aborted ? 'cancelled' : 'failed'; job.error = error.message; });
-        executions.add(execution);
-        void execution.finally(() => executions.delete(execution));
-        return send(res, 202, { id });
-        } finally { launching = false; }
+          return { execute: () => runAgent({ ...options, root: workspace, stateRoot: root, agent, provider, resume: data.resume, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000 }) };
+        });
+        return send(res, 202, { id: job.id });
       }
       return send(res, 404, { error: 'Unknown endpoint.' });
-    } catch (e) { if (!res.headersSent) send(res, 400, { error: e.message }); else res.destroy(); }
+    } catch (e) { if (!res.headersSent) send(res, Number.isInteger(e.status) && e.status >= 400 && e.status < 500 ? e.status : 400, { error: e.message, ...(e.consent ? { consent: e.consent } : {}) }); else res.destroy(); }
   });
   server.requestTimeout = 15000;
   server.headersTimeout = 10000;
@@ -407,16 +495,20 @@ export async function startServer({ root, port = 4317, accountHome }) {
   return { server, token, url: `${origin}/#${token}`, close() {
     return closePromise ||= (async () => {
       closing = true;
+      hub.close();
+      // Cancellation must reach in-flight requests synchronously; anything
+      // awaited comes after these aborts.
       for (const controller of requestControllers) controller.abort();
       for (const job of jobs.values()) job.controller.abort();
       for (const approval of approvals.values()) approval.resolve(false);
+      const codeMapClosed = closeAllCodeMapSessions();
       await terminalStart;
       if (terminal?.exitCode === null) terminal.process.kill();
       terminal = undefined;
       await new Promise(resolve => server.close(resolve));
       // Drain requests that were preparing an execution when shutdown began.
       for (const job of jobs.values()) job.controller.abort();
-      await Promise.allSettled([...executions]);
+      await Promise.allSettled([...executions, codeMapClosed]);
     })();
   } };
 }

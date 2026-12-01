@@ -1,0 +1,76 @@
+{
+  "check": "code-map-explain",
+  "at": "2026-11-27T22:50:40.577Z",
+  "node": "v22.18.0",
+  "model": "qwen3:8b",
+  "modelDigest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+  "external": "none",
+  "steps": [
+    {
+      "name": "check executable (not run)",
+      "ms": 270,
+      "size": 302755632,
+      "sha256": "a67b7ccead5d2ca852051f8619458ab96af41393257b56fb36e523a110265d48"
+    },
+    {
+      "name": "set up for src",
+      "ms": 26,
+      "scope": "src",
+      "digestBindsExecutable": true
+    },
+    {
+      "name": "build index",
+      "ms": 21733,
+      "index": "sample-project-src-fd4a0f75",
+      "scope": "src"
+    },
+    {
+      "name": "first and second query (session reuse)",
+      "firstQueryMs": 9096,
+      "secondQueryMs": 53
+    },
+    {
+      "name": "search and trace",
+      "neighborsQueryMs": 81,
+      "symbol": "sample-project-src-fd4a0f75.web-search.createWebSearch",
+      "path": "src/web-search.js",
+      "lines": "76-109",
+      "callers": 1,
+      "callees": 1
+    },
+    {
+      "name": "explain preview",
+      "ms": 85,
+      "characters": 3471,
+      "excerpt": "72-112",
+      "drift": false,
+      "cut": false,
+      "redactions": 0
+    },
+    {
+      "name": "explain with local model",
+      "ms": 22007,
+      "words": 128,
+      "citations": {
+        "total": 9,
+        "outside": 0
+      },
+      "usage": {
+        "input": 1112,
+        "output": 636
+      },
+      "transmission": "local",
+      "excerpt": "72-112",
+      "sample": "**Purpose**  \nThe `createWebSearch` function constructs a search handler that interacts with search providers (like Wikipedia or Brave), handling authentication, rate limiting, and result parsing. It ensures queries are approved and formatted correctly before execution. (L76-L109)  \n\n**How it works**  \nIt returns an async function that validates the query, checks credentials, enforces rate limits,"
+    },
+    {
+      "name": "remove this project index",
+      "ms": 18603,
+      "removed": [
+        "sample-project-src-fd4a0f75"
+      ],
+      "remaining": 0
+    }
+  ],
+  "verified": true
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="nx-title nx-desc">
+  <title id="nx-title">NexusIDE</title>
+  <desc id="nx-desc">Four folded paths converge on one point: independent agents meeting in one workspace.</desc>
+  <path fill="#14243B" d="M6 6L21.05 6L38.84 23.79L31.32 31.32Z"/>
+  <path fill="#6366D9" d="M58 6L58 21.05L40.21 38.84L32.68 31.32Z"/>
+  <path fill="#14243B" d="M58 58L42.95 58L25.16 40.21L32.68 32.68Z"/>
+  <path fill="#6366D9" d="M6 58L6 42.95L23.79 25.16L31.32 32.68Z"/>
+</svg>

@@ -87,6 +87,87 @@ function compatibleMessages(messages) {
   });
 }
 
+/**
+ * Reassemble a streamed Chat Completions reply into the non-streaming shape so
+ * the same validator decides completeness. Text deltas are only a preview:
+ * tool calls run after the whole reply validates. Bounded like JSON replies.
+ */
+export async function readCompatibleStream(response, onText, maxBytes = 4 * 1024 * 1024, signal) {
+  if (!response.body) throw new Error('Provider returned an empty response.');
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let size = 0, buffer = '', done = false, usage, finishReason, role;
+  const message = { content: '' }, calls = [];
+  const apply = chunk => {
+    if (!isObject(chunk) || chunk.error) invalid('stream chunk is malformed or reports an error.');
+    if (chunk.usage != null) usage = chunk.usage;
+    if (!Array.isArray(chunk.choices)) invalid('stream chunk is missing choices.');
+    if (chunk.choices.length > 1) invalid('expected one chat completion choice.');
+    const choice = chunk.choices[0];
+    if (!choice) return;
+    if (choice.finish_reason != null) finishReason = choice.finish_reason;
+    const delta = choice.delta;
+    if (delta == null) return;
+    if (!isObject(delta)) invalid('stream delta must be an object.');
+    if (delta.role !== undefined && delta.role !== null) role = delta.role;
+    if (delta.content != null) {
+      if (typeof delta.content !== 'string') invalid('message content must be text.');
+      message.content += delta.content;
+      if (delta.content) onText?.(delta.content);
+    }
+    for (const field of ['reasoning_content', 'refusal']) if (delta[field] != null) {
+      if (typeof delta[field] !== 'string') invalid(`${field} must be text.`);
+      message[field] = (message[field] || '') + delta[field];
+    }
+    if (delta.extra_content != null) message.extra_content = delta.extra_content;
+    if (delta.tool_calls != null) {
+      if (!Array.isArray(delta.tool_calls)) invalid('tool calls must be an array.');
+      for (const part of delta.tool_calls) {
+        if (!isObject(part) || !Number.isInteger(part.index) || part.index < 0 || part.index > 31) invalid('malformed streamed tool call.');
+        const call = calls[part.index] ||= { function: { name: '', arguments: '' } };
+        if (part.id) call.id = part.id;
+        if (part.type) call.type = part.type;
+        if (part.extra_content != null) call.extra_content = part.extra_content;
+        if (part.function != null) {
+          if (!isObject(part.function)) invalid('malformed streamed tool call.');
+          if (typeof part.function.name === 'string') call.function.name += part.function.name;
+          if (typeof part.function.arguments === 'string') call.function.arguments += part.function.arguments;
+        }
+      }
+    }
+  };
+  // A server that keeps sending tokens would otherwise keep every read()
+  // resolving after cancellation. Cancel the reader and stop at once.
+  const stop = () => { reader.cancel(signal.reason).catch(() => {}); };
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    while (!done) {
+      signal?.throwIfAborted();
+      const { value, done: ended } = await reader.read();
+      signal?.throwIfAborted();
+      if (ended) break;
+      size += value.byteLength;
+      if (size > maxBytes) throw new Error('Provider response exceeds the 4 MB limit.');
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, newline).replace(/\r$/, ''); buffer = buffer.slice(newline + 1);
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (payload === '[DONE]') { done = true; break; }
+        if (!payload) continue;
+        let chunk;
+        try { chunk = JSON.parse(payload); } catch { invalid('stream chunk is not JSON.'); }
+        apply(chunk);
+      }
+    }
+  } catch (error) { await reader.cancel().catch(() => {}); throw error; }
+  finally { signal?.removeEventListener('abort', stop); reader.releaseLock(); }
+  // A stream that stopped without [DONE] or a finish reason is incomplete.
+  if (!done && finishReason === undefined) incomplete();
+  if (calls.some(call => !call)) invalid('streamed tool call indexes are not contiguous.');
+  return { choices: [{ finish_reason: finishReason, message: { role: role || 'assistant', ...message, content: message.content || null, ...(calls.length ? { tool_calls: calls } : {}) } }], ...(usage ? { usage } : {}) };
+}
+
 function compatibleResult(data) {
   if (!isObject(data) || data.error || !Array.isArray(data.choices) || data.choices.length !== 1 || !isObject(data.choices[0])) invalid('expected one chat completion choice.');
   const choice = data.choices[0];
@@ -218,12 +299,13 @@ async function httpError(response) {
 
 export function validateProviderOptions(options = {}) {
   if (!isObject(options)) throw new Error('Provider options must be an object.');
-  const { timeoutMs = 120000, maxOutputTokens = 4096, tokenLimitField = 'max_tokens', vision = false } = options;
+  const { timeoutMs = 120000, maxOutputTokens = 4096, tokenLimitField = 'max_tokens', vision = false, stream = false } = options;
   if (typeof vision !== 'boolean') throw new Error('Provider vision must be boolean. Enable it only for a model that accepts images.');
+  if (typeof stream !== 'boolean') throw new Error('Provider stream must be boolean. Enable it only for a Chat Completions endpoint that streams.');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120000) throw new Error('Provider timeoutMs must be an integer from 100 to 120000.');
   if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 32768) throw new Error('Provider maxOutputTokens must be an integer from 1 to 32768.');
   if (!['max_tokens', 'max_completion_tokens'].includes(tokenLimitField)) throw new Error('Provider tokenLimitField must be max_tokens or max_completion_tokens.');
-  return { timeoutMs, maxOutputTokens, tokenLimitField, ...(vision ? { vision } : {}) };
+  return { timeoutMs, maxOutputTokens, tokenLimitField, ...(vision ? { vision } : {}), ...(stream ? { stream } : {}) };
 }
 
 export function createProvider(env = process.env, options = {}) {
@@ -249,7 +331,9 @@ export function createProvider(env = process.env, options = {}) {
   if (!key && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) throw new Error('Set NEXUS_API_KEY for the provider.');
   return {
     name: kind, model, endpoint: url.href.replace(/\/$/, ''), options: validatedOptions, sensitiveValues: key ? [key] : [],
-    async complete(messages, tools = [], { signal, responseSchema } = {}) {
+    // Incremental text is offered only for opted-in Chat Completions profiles.
+    streaming: kind === 'compatible' && validatedOptions.stream === true,
+    async complete(messages, tools = [], { signal, responseSchema, onText } = {}) {
       const withImages = messages.filter(m => m.images !== undefined);
       if (withImages.length) {
         if (validatedOptions.vision !== true) throw new Error('This provider profile has not enabled vision.');
@@ -277,6 +361,7 @@ export function createProvider(env = process.env, options = {}) {
       } else {
         if (key) headers.authorization = `Bearer ${key}`;
         body = { model, [tokenLimitField]: maxOutputTokens, messages: compatibleMessages(messages), ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: t })) } : {}), ...(responseSchema ? { response_format: { type: 'json_schema', json_schema: { name: responseSchema.name, strict: true, schema: responseSchema.schema } } } : {}) };
+        if (validatedOptions.stream === true && typeof onText === 'function' && !responseSchema) Object.assign(body, { stream: true, stream_options: { include_usage: true } });
       }
       const timeout = AbortSignal.timeout(timeoutMs);
       const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -285,7 +370,10 @@ export function createProvider(env = process.env, options = {}) {
         const response = await fetch(`${base.replace(/\/$/, '')}/${kind === 'anthropic' ? 'messages' : kind === 'responses' ? 'responses' : 'chat/completions'}`, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal, redirect: 'error' });
         if (!response.ok) throw await httpError(response);
         let data;
-        try { data = await readProviderJson(response); } catch { throw providerError('invalid_response', 'Invalid provider response: expected bounded JSON.'); }
+        if (body.stream === true) {
+          try { data = await readCompatibleStream(response, text => { if (!requestSignal.aborted) onText(text); }, undefined, requestSignal); }
+          catch (error) { if (error.code) throw error; if (requestSignal.aborted) throw error; throw providerError('invalid_response', 'Invalid provider response: expected a bounded event stream.'); }
+        } else try { data = await readProviderJson(response); } catch { throw providerError('invalid_response', 'Invalid provider response: expected bounded JSON.'); }
         requestSignal.throwIfAborted();
         return kind === 'anthropic' ? anthropicResult(data) : kind === 'responses' ? responsesResult(data) : compatibleResult(data);
       } catch (error) {

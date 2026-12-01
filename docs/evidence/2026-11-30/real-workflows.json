@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "at": "2026-12-01T03:50:51.951Z",
+  "runtime": "bundle: dist/NexusIDE.app (built from this repository)",
+  "node": "v22.18.0",
+  "model": "qwen3:8b",
+  "provider": "Ollama on 127.0.0.1 (OpenAI-compatible endpoint)",
+  "checks": [
+    {
+      "name": "model-route-saved",
+      "ok": true
+    },
+    {
+      "name": "single-agent-live-run",
+      "ok": true,
+      "status": "completed",
+      "provider": "compatible",
+      "model": "qwen3:8b",
+      "modelRequests": 2,
+      "usage": {
+        "input": 1277,
+        "output": 384,
+        "reported": true,
+        "estimatedCost": null
+      }
+    },
+    {
+      "name": "team-saved-with-forced-approval",
+      "ok": true,
+      "steps": [
+        {
+          "id": "plan",
+          "agent": "architect",
+          "task": "Read src/parse.js and state, in at most three sentences, the smallest change so parse(\"\") returns an empty array."
+        },
+        {
+          "id": "apply",
+          "agent": "coder",
+          "task": "Write a file named NOTES.md containing one sentence that summarises the upstream plan. Use the write_file tool once. Do not change other files.",
+          "dependsOn": [
+            "plan"
+          ],
+          "approval": true
+        }
+      ]
+    },
+    {
+      "name": "team-live-run-with-approval",
+      "ok": true,
+      "status": "completed",
+      "finishes": [
+        "plan:completed",
+        "apply:completed"
+      ],
+      "decisions": [
+        {
+          "type": "workflow",
+          "step": "apply",
+          "allow": true
+        },
+        {
+          "path": "NOTES.md",
+          "allow": true
+        }
+      ]
+    },
+    {
+      "name": "workflow-gate-asked-before-writer",
+      "ok": true
+    },
+    {
+      "name": "conversation-live-reply",
+      "ok": true,
+      "status": "completed",
+      "turns": 2
+    },
+    {
+      "name": "session-recovery-after-interruption",
+      "ok": true,
+      "turns": [
+        "complete",
+        "completed",
+        "complete",
+        "cancelled"
+      ],
+      "earlierReply": "completed",
+      "interruptedTurn": "cancelled",
+      "partialTextKept": false
+    },
+    {
+      "name": "interface-state-restored",
+      "ok": true,
+      "ui": {
+        "lastView": "chat",
+        "lastThread": "9277a249-d919-4d28-a9a7-ab923d57792a",
+        "drafts": {
+          "9277a249-d919-4d28-a9a7-ab923d57792a": "Unsent follow-up question"
+        },
+        "layout": {
+          "inspectorOpen": true,
+          "inspector": 340,
+          "sections": {
+            "knowledge": true
+          }
+        }
+      }
+    },
+    {
+      "name": "appearance-restored",
+      "ok": true,
+      "appearance": {
+        "theme": "ocean",
+        "textSize": 16,
+        "motion": "reduce",
+        "terminal": "theme"
+      },
+      "persisted": true
+    }
+  ],
+  "notes": [
+    "Single agent answer (first 300 chars): The `parse()` function splits the input string by commas and trims each resulting item. For an empty string, it returns an array containing a single empty string `[\"\"]`.",
+    "The coder step wrote NOTES.md after approval: The upstream plan is to add a check at the start of the parse() function to return an empty array when input is empty, ensuring `parse(\"\")` safely returns `[]`."
+  ],
+  "verified": true
+}

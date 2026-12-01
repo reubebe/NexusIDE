@@ -1,0 +1,130 @@
+{
+  "check": "live-evidence",
+  "at": "2026-11-27T18:26:55.723Z",
+  "node": "v22.18.0",
+  "consent": "--approve-network",
+  "requests": [
+    "GET https://example.com/robots.txt",
+    "GET https://example.com/",
+    "GET https://en.wikipedia.org/w/api.php (list=search, srsearch=\"Server-sent events\")",
+    "GET https://en.wikipedia.org/robots.txt",
+    "GET https://en.wikipedia.org/wiki/Server-sent_events",
+    "GET oEmbed for https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    "GET oEmbed for https://vimeo.com/76979871",
+    "GET oEmbed for https://www.youtube.com/watch?v=zzzzzzzzzz0",
+    "GET https://example.com/robots.txt",
+    "GET https://example.com/ (server route)"
+  ],
+  "checks": [
+    {
+      "name": "refuse plain HTTP",
+      "ok": true,
+      "ms": 0,
+      "refused": "http://example.com/"
+    },
+    {
+      "name": "refuse loopback IP",
+      "ok": true,
+      "ms": 1,
+      "refused": "https://127.0.0.1/"
+    },
+    {
+      "name": "refuse localhost",
+      "ok": true,
+      "ms": 1,
+      "refused": "https://localhost/"
+    },
+    {
+      "name": "refuse query string",
+      "ok": true,
+      "ms": 0,
+      "refused": "https://example.com/?q=1"
+    },
+    {
+      "name": "refuse unapproved request",
+      "ok": true,
+      "ms": 1
+    },
+    {
+      "name": "retrieve example.com",
+      "ok": true,
+      "ms": 267,
+      "title": "Example Domain",
+      "publisher": "example.com",
+      "robots": "not-present",
+      "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+      "chars": 171
+    },
+    {
+      "name": "search Wikipedia",
+      "ok": true,
+      "ms": 458,
+      "results": 8,
+      "first": [
+        {
+          "title": "Server-sent events",
+          "url": "https://en.wikipedia.org/wiki/Server-sent_events"
+        },
+        {
+          "title": "Single-page application",
+          "url": "https://en.wikipedia.org/wiki/Single-page_application"
+        },
+        {
+          "title": "Push technology",
+          "url": "https://en.wikipedia.org/wiki/Push_technology"
+        }
+      ],
+      "verification": "candidates-not-retrieved"
+    },
+    {
+      "name": "retrieve the first search result",
+      "ok": true,
+      "ms": 198,
+      "outcome": "refused by the conservative robots policy (expected for en.wikipedia.org)",
+      "url": "https://en.wikipedia.org/wiki/Server-sent_events",
+      "error": "Robots policy denies this source or could not be established."
+    },
+    {
+      "name": "video metadata: YouTube video",
+      "ok": true,
+      "ms": 170,
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "verification": "metadata-verified",
+      "title": "Me at the zoo",
+      "channel": "jawed",
+      "durationSeconds": null,
+      "httpStatus": 200
+    },
+    {
+      "name": "video metadata: Vimeo video",
+      "ok": true,
+      "ms": 168,
+      "url": "https://vimeo.com/76979871",
+      "verification": "metadata-verified",
+      "title": "The New Vimeo Player (You Know, For Videos)",
+      "channel": "Vimeo",
+      "durationSeconds": 62,
+      "httpStatus": 200
+    },
+    {
+      "name": "video metadata: nonexistent YouTube id",
+      "ok": true,
+      "ms": 119,
+      "url": "https://www.youtube.com/watch?v=zzzzzzzzzz0",
+      "verification": "unavailable",
+      "title": null,
+      "channel": null,
+      "durationSeconds": null,
+      "httpStatus": 404
+    },
+    {
+      "name": "server: attach a live source to a reply",
+      "ok": true,
+      "ms": 293,
+      "replyStatus": "completed",
+      "evidenceTitle": "Example Domain",
+      "verification": "retrieved"
+    }
+  ],
+  "verified": true
+}

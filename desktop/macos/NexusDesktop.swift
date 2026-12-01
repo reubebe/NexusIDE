@@ -190,7 +190,28 @@ if checkBootstrap {
     print(json); exit(0)
 }
 
+// Lets the page ask the native shell to switch projects. Only the main frame
+// of the current local session may call it, and a recent project can only be
+// one this app opened before. The usual unsaved-changes check still applies.
+final class NativeBridge: NSObject, WKScriptMessageHandler {
+    weak var desktop: Desktop?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let desktop = desktop, message.frameInfo.isMainFrame, let current = desktop.url,
+              message.frameInfo.securityOrigin.protocol == current.scheme,
+              message.frameInfo.securityOrigin.host == current.host,
+              message.frameInfo.securityOrigin.port == (current.port ?? 0),
+              let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
+        switch action {
+        case "openProject": desktop.chooseProject()
+        case "openRecentProject": if let path = body["path"] as? String { desktop.openRecentProject(path) }
+        default: return
+        }
+    }
+}
+
 final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    let bridge = NativeBridge()
+    static let recentKey = "NexusIDERecentProjects"
     var url: URL?
     let selectedPath: String?
     var bootstrap: BootstrapHost?
@@ -210,6 +231,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         // Keyboard users must be able to reach navigation and approval buttons
         // without changing the machine-wide keyboard navigation preference.
         configuration.preferences.tabFocusesLinks = true
+        bridge.desktop = self
+        configuration.userContentController.add(bridge, name: "nexus")
         web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -270,8 +293,39 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     @objc func goBack() { if web.canGoBack { web.goBack() } }
     @objc func goForward() { if web.canGoForward { web.goForward() } }
 
+    func recentProjects() -> [String] {
+        (UserDefaults.standard.array(forKey: Desktop.recentKey) as? [String] ?? []).filter { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    func rememberProject(_ root: String) {
+        var list = recentProjects().filter { $0 != root }
+        list.insert(root, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(8)), forKey: Desktop.recentKey)
+    }
+
+    // Describe what the page may ask for. Rebuilt for every session so the
+    // recent list and switching ability are current.
+    func installDesktopScript() {
+        let controller = web.configuration.userContentController
+        controller.removeAllUserScripts()
+        let payload: [String: Any] = ["canSwitch": bootstrap != nil, "recentProjects": recentProjects()]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data: data, encoding: .utf8) else { return }
+        let source = "(() => { const info = \(json); const post = message => window.webkit.messageHandlers.nexus.postMessage(message); window.nexusDesktop = Object.freeze({ canSwitch: info.canSwitch === true, recentProjects: Object.freeze(info.recentProjects), openProject() { post({ action: 'openProject' }); }, openRecentProject(path) { post({ action: 'openRecentProject', path: String(path) }); } }); })();"
+        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    func openRecentProject(_ path: String) {
+        guard bootstrap != nil, !checkingClose, !checkingNavigation, recentProjects().contains(path), let chosen = workspaceURL(path) else { return }
+        checkingClose = true
+        confirmDiscard(forProjectSwitch: true) { allowed in
+            self.checkingClose = false
+            if allowed { self.startWorkspace(chosen: chosen) }
+        }
+    }
+
     func loadSession(_ session: URL) {
         url = session
+        installDesktopScript()
         sessionNavigationPending = true
         web.load(URLRequest(url: session))
     }
@@ -285,13 +339,13 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         }
     }
 
-    func startWorkspace(forceSelection: Bool = false) {
+    func startWorkspace(forceSelection: Bool = false, chosen: URL? = nil) {
         let defaults = UserDefaults.standard
-        var workspace: URL?
-        if !forceSelection, let selectedPath = selectedPath {
+        var workspace: URL? = chosen
+        if chosen == nil, !forceSelection, let selectedPath = selectedPath {
             guard let selected = workspaceURL(selectedPath) else { startupFailed("Choose an existing project folder with an absolute path."); return }
             workspace = selected
-        } else if !forceSelection, let remembered = defaults.string(forKey: "NexusIDEWorkspace") {
+        } else if chosen == nil, !forceSelection, let remembered = defaults.string(forKey: "NexusIDEWorkspace") {
             workspace = workspaceURL(remembered)
         }
         if workspace == nil {
@@ -316,7 +370,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         host.start(onReady: { url, root in
             DispatchQueue.main.async {
                 guard !self.allowExit, self.bootstrap === host else { return }
-                if self.selectedPath == nil || forceSelection { defaults.set(root, forKey: "NexusIDEWorkspace") }
+                if self.selectedPath == nil || forceSelection || chosen != nil { defaults.set(root, forKey: "NexusIDEWorkspace") }
+                self.rememberProject(root)
                 self.window.title = "NexusIDE — \(project.lastPathComponent)"
                 self.loadSession(url)
             }
@@ -404,6 +459,23 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
            embedded.port == origin.port, embedded.user == nil, embedded.password == nil {
             decisionHandler(.download); return
         }
+        // A target="_blank" link arrives here first, with no target frame. If this
+        // policy cancelled it as a non-main-frame navigation, createWebViewWith
+        // would never run. Open approved links in the default browser here and
+        // never create a second web view.
+        if navigationAction.targetFrame == nil {
+            if let target = externalLink(for: navigationAction) { NSWorkspace.shared.open(target) }
+            decisionHandler(.cancel); return
+        }
+        // Subframes exist only for click-to-load video players. They may load the
+        // provider's player page (or the player's own blank frames), nothing else.
+        if let frame = navigationAction.targetFrame, !frame.isMainFrame {
+            let target = navigationAction.request.url
+            let player = target?.scheme == "https" && target?.user == nil && target?.password == nil &&
+                Self.playerHosts.contains(target?.host ?? "") && (target?.port == nil || target?.port == 443)
+            let playerBlank = target?.scheme == "about" && isPlayerFrame(navigationAction.sourceFrame)
+            decisionHandler(player || playerBlank ? .allow : .cancel); return
+        }
         guard let url = url, let target = navigationAction.request.url, navigationAction.targetFrame?.isMainFrame == true,
               target.scheme == url.scheme, target.host == url.host, target.port == url.port,
               target.user == nil, target.password == nil else { decisionHandler(.cancel); return }
@@ -440,7 +512,33 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // Source and video cards open HTTPS links in the user's default browser.
+        // Only a link the user activated in the trusted dashboard frame is
+        // forwarded; no external page ever loads inside the app's web view.
+        // Normally handled in decidePolicyFor; kept so a direct call is safe too.
+        if let target = externalLink(for: navigationAction) { NSWorkspace.shared.open(target) }
+        return nil
+    }
+
+    /// The only links that leave the app: a user-activated HTTPS link in the
+    /// trusted dashboard frame, or a provider link inside a loaded video player.
+    private func externalLink(for navigationAction: WKNavigationAction) -> URL? {
+        guard navigationAction.navigationType == .linkActivated, let target = navigationAction.request.url,
+              target.scheme == "https", target.host != nil, target.user == nil, target.password == nil else { return nil }
+        let source = navigationAction.sourceFrame
+        if source.isMainFrame, let origin = url, source.securityOrigin.protocol == origin.scheme,
+           source.securityOrigin.host == origin.host, source.securityOrigin.port == origin.port { return target }
+        if isPlayerFrame(source), Self.playerLinkHosts.contains(target.host ?? "") { return target }
+        return nil
+    }
+
+    private static let playerHosts: Set<String> = ["www.youtube-nocookie.com", "player.vimeo.com"]
+    private static let playerLinkHosts: Set<String> = ["www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be", "vimeo.com", "www.vimeo.com"]
+    private func isPlayerFrame(_ frame: WKFrameInfo) -> Bool {
+        let origin = frame.securityOrigin
+        return !frame.isMainFrame && origin.protocol == "https" && Self.playerHosts.contains(origin.host) && (origin.port == 0 || origin.port == 443)
+    }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         downloads[ObjectIdentifier(download)] = download

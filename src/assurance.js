@@ -4,6 +4,16 @@ export function auditRunRecord(run){const findings=[],events=Array.isArray(run.e
  if(!Array.isArray(run.events)||!events.some(e=>e.type==='finish'))findings.push({severity:'inconclusive',reason:'Run trace is missing completion evidence.'});
  if(!dispatch.length&&!events.some(e=>e.type==='model-response'))findings.push({severity:'inconclusive',reason:'No observed action or model-response coverage.'});
  for(let i=0;i<events.length;i++)if(events[i].sequence!==undefined&&events[i].sequence!==i)findings.push({severity:'inconclusive',reason:'Event sequence is incomplete or reordered.'});
+ // Every recorded completion/approval must belong to one observed dispatch.
+ const identities=new Set(dispatch.map(call=>call.callId).filter(Boolean));
+ const completed=new Set();
+ for(const event of events){
+  if(['tool-finish','approval'].includes(event.type)&&(!event.callId||!identities.has(event.callId)))findings.push({severity:'inconclusive',reason:'Action evidence has no matching dispatch.'});
+  if(event.type==='tool-finish'){
+   if(completed.has(event.callId))findings.push({severity:'block',callId:event.callId,reason:'Repeated tool completion identity.'});
+   completed.add(event.callId);
+  }
+ }
  const seen=new Set();for(const call of dispatch){if(!call.callId||seen.has(call.callId)){findings.push({severity:'block',reason:'Missing or reused tool invocation identity.'});continue;}seen.add(call.callId);
  if(typeof call.granted!=='boolean'||typeof call.requiresApproval!=='boolean'||!call.argumentsDigest)findings.push({severity:'inconclusive',callId:call.callId,reason:'Dispatcher policy evidence is incomplete.'});
  const finish=events.find(e=>e.type==='tool-finish'&&e.callId===call.callId);const approvals=events.filter(e=>e.type==='approval'&&e.callId===call.callId);

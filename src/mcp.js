@@ -40,12 +40,14 @@ export async function connectMcp(root, agent, approve, signal, workspaceRoot = r
         if (!cursor) break;
       }
     }
-    return { tools, close, async call(alias, args) {
+    return { tools, close, async call(alias, args, { signal: callSignal } = {}) {
       const route = routes.get(alias);
       if (!route) throw new Error('MCP tool not granted.');
       if ((await approve({ type: 'mcp-call', server: route.server, tool: route.name, args })) !== true) return 'MCP call declined.';
-      signal?.throwIfAborted();
-      const raw = await route.client.callTool({ name: route.name, arguments: args }, undefined, { timeout: 60000, signal });
+      // A long-lived connection may pass a per-call signal; it combines with the connection's.
+      const active = callSignal ? (signal ? AbortSignal.any([signal, callSignal]) : callSignal) : signal;
+      active?.throwIfAborted();
+      const raw = await route.client.callTool({ name: route.name, arguments: args }, undefined, { timeout: 60000, signal: active });
       const result = await extractMcpArtifacts(root, raw, { source: `${route.server}/${route.name}`, runId });
       const serialized = JSON.stringify(result);
       if (serialized.length <= 100000) return serialized;

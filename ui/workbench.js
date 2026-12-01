@@ -31,22 +31,15 @@ export function commandMatches(commands, query) {
   return commands.filter(c => words.every(word => `${c.label} ${c.id}`.toLowerCase().includes(word))).slice(0, 30);
 }
 
-export function createWorkbench({ showTab, titles }) {
-  const theme = document.createElement('select'); theme.id = 'theme-choice';
-  for (const [value, text] of [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']]) {
-    const option = document.createElement('option'); option.value = value; option.textContent = text; theme.append(option);
-  }
-  const themeLabel = document.createElement('label'); themeLabel.className = 'theme-control'; themeLabel.textContent = 'Theme'; themeLabel.append(theme);
-  document.querySelector('.breadcrumb').append(themeLabel);
-  const systemTheme = matchMedia('(prefers-color-scheme: light)');
-  try { const saved = localStorage.getItem('nexus-theme'); if (['system', 'dark', 'light'].includes(saved)) theme.value = saved; } catch {}
-  const applyTheme = () => { document.documentElement.dataset.theme = theme.value === 'system' ? (systemTheme.matches ? 'light' : 'dark') : theme.value; };
-  theme.addEventListener('change', () => { applyTheme(); try { localStorage.setItem('nexus-theme', theme.value); } catch {} });
-  systemTheme.addEventListener('change', applyTheme); applyTheme();
+// actions: commands that do something other than open a view, such as
+// switching theme or toggling a panel. themeControl comes from appearance.js.
+export function createWorkbench({ showTab, titles, actions = [], themeControl }) {
+  const toolbar = document.getElementById('topbar-actions');
+  if (themeControl) toolbar.prepend(themeControl);
   const dialog = document.createElement('dialog');
   dialog.id = 'command-palette'; dialog.className = 'command-palette'; dialog.setAttribute('aria-labelledby', 'command-title');
-  const heading = document.createElement('h2'); heading.id = 'command-title'; heading.textContent = 'Go to…';
-  const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Search workspaces';
+  const heading = document.createElement('h2'); heading.id = 'command-title'; heading.textContent = 'Go to or run a command';
+  const search = document.createElement('input'); search.type = 'search'; search.placeholder = 'Search views and commands';
   search.setAttribute('aria-label', 'Search commands'); search.setAttribute('aria-controls', 'command-results');
   const results = document.createElement('div'); results.id = 'command-results';
   const resultStatus = document.createElement('p'); resultStatus.id = 'command-status'; resultStatus.className = 'helper'; resultStatus.setAttribute('role', 'status');
@@ -54,17 +47,20 @@ export function createWorkbench({ showTab, titles }) {
   let returnFocus;
   const dismiss = (target = returnFocus) => { dialog.close(); if (target?.isConnected) target.focus(); };
   const close = document.createElement('button'); close.textContent = 'Close'; close.onclick = () => dismiss();
-  const commands = Object.entries(titles).map(([id, label]) => ({ id, label }));
+  const commands = [...Object.entries(titles).map(([id, label]) => ({ id, label: `Open ${label}` })), ...actions.map(a => ({ id: a.id, label: a.label, run: a.run }))];
   function render() {
     results.replaceChildren();
     for (const command of commandMatches(commands, search.value)) {
       const button = document.createElement('button'); button.textContent = command.label;
-      button.onclick = () => { showTab(command.id); dismiss(document.getElementById(command.id)?.querySelector('h1')); };
+      button.onclick = () => {
+        if (command.run) { dismiss(); command.run(); return; }
+        showTab(command.id); dismiss(document.getElementById(command.id)?.querySelector('h1'));
+      };
       results.append(button);
     }
-    if (!results.children.length) { const p = document.createElement('p'); p.textContent = 'No matching workspace.'; results.append(p); }
+    if (!results.children.length) { const p = document.createElement('p'); p.textContent = 'No matching view or command.'; results.append(p); }
     const count = results.querySelectorAll('button').length;
-    resultStatus.textContent = `${count} matching workspace${count === 1 ? '' : 's'}. Use arrow keys to choose, Enter to open, or Escape to close.`;
+    resultStatus.textContent = `${count} matching item${count === 1 ? '' : 's'}. Use arrow keys to choose, Enter to open, or Escape to close.`;
   }
   search.oninput = render;
   dialog.addEventListener('keydown', event => {
@@ -80,7 +76,7 @@ export function createWorkbench({ showTab, titles }) {
   dialog.append(heading, search, resultStatus, results, close); document.body.append(dialog);
   const open = (opener = document.activeElement) => { if (dialog.open) return; returnFocus = opener === document.body ? trigger : opener; search.value = ''; render(); dialog.showModal(); search.focus(); };
   const trigger = document.createElement('button'); trigger.id = 'command-trigger'; trigger.textContent = 'Go to…'; trigger.title = 'Search workspaces (⌘K / Ctrl+K)'; trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-controls', dialog.id); trigger.onclick = () => open(trigger);
-  document.querySelector('.breadcrumb').append(trigger);
+  toolbar.insertBefore(trigger, document.getElementById('focus-toggle'));
   document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); open(); } });
   for (const h of document.querySelectorAll('.tab h1')) h.tabIndex = -1;
   // A project-scoped width preference changes layout only, never grants or data.

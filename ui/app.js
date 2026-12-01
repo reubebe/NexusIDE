@@ -8,15 +8,35 @@ import { createFileEditor, createFileBrowser } from './file-editor.js';
 import { createAgentEditor } from './agent-editor.js';
 import { renderWhenChanged } from './render-cache.js';
 import { createProviderPicker } from './provider-picker.js';
+import { createProviderKeys } from './provider-keys.js';
 import { createCodeMap } from './code-map.js';
 import { createVisualizations } from './visualizations.js';
 import { createTerminalView } from './terminal-view.js';
 import { createCliAccounts } from './cli-accounts.js';
+import { createChat } from './chat.js';
+import { createAppearance } from './appearance.js';
+import { THEMES } from './themes.js';
+import { createShell } from './shell.js';
+import { createHome } from './home.js';
+import { createTeams } from './teams.js';
 const $ = id => document.getElementById(id);
 const initialToken = location.hash.slice(1);
 if (/^[a-f0-9]{64}$/.test(initialToken)) { sessionStorage.setItem('nexus-token', initialToken); history.replaceState(null, '', '/'); }
 const token = sessionStorage.getItem('nexus-token') || '';
-let state, activeJob;
+let state, activeJob, pickedAgents = [];
+// Shell parts are created once their dependencies exist; showTab may run first.
+let shell, home, teams, projectConfig = null, usageFor = null;
+const appearance = createAppearance({ api, notice: message => { $('notice').textContent = message; } });
+// Project UI state (last view, open conversation, drafts) saved through the
+// local runtime: the desktop web view keeps no browser storage between launches.
+const saveUiState = (() => {
+  let pending = {}, timer;
+  return patch => {
+    pending = { ...pending, ...patch, ...(patch.drafts || pending.drafts ? { drafts: { ...pending.drafts, ...patch.drafts } } : {}) };
+    clearTimeout(timer);
+    timer = setTimeout(() => { const body = pending; pending = {}; api('ui-state', 'PATCH', body).catch(error => { $('notice').textContent = `Workspace state was not saved: ${error.message}`; }); }, 500);
+  };
+})();
 const skillAudits = new Map(), deepSkillAudits = new Map(), deepSkillBusy = new Set();
 let selectedRun, memoryOffset = 0, memoryRequest = 0, editingMemory, projectMemories = [];
 let memoryLoaded = false, lastMemoryJobKey = '';
@@ -29,7 +49,7 @@ const MEMORY_PAGE_SIZE = 20;
 const fileBrowser = createFileBrowser(api);
 const fileEditor = createFileEditor(api);
 const agentEditor = createAgentEditor(api);
-window.nexusHasUnsavedChanges = () => fileEditor.dirty || agentEditor.dirty || memoryEditDirty || providerPicker.dirty;
+window.nexusHasUnsavedChanges = () => fileEditor.dirty || agentEditor.dirty || memoryEditDirty || providerPicker.dirty || Boolean(teams?.isEditing());
 function renderAgentEditor() {
   if ($('agent-editor').value !== agentEditor.draft) $('agent-editor').value = agentEditor.draft;
   $('agent-editor').disabled = agentEditor.loading;
@@ -65,7 +85,7 @@ async function api(path, method = 'GET', data, { signal } = {}) {
 }
 const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
 const action = fn => async event => { event?.preventDefault(); try { $('notice').textContent = ''; await fn(); } catch (e) { $('notice').textContent = e.message; } };
-const codeMap = createCodeMap({ api, openSource: async (file, lines) => {
+const codeMap = createCodeMap({ api, openTab: tab => showTab(tab), openSource: async (file, lines) => {
   const opening = fileEditor.open(file); renderFileEditor();
   try { await opening; showTab('files'); renderFileEditor();
     const line = Number.parseInt(lines, 10);
@@ -73,17 +93,24 @@ const codeMap = createCodeMap({ api, openSource: async (file, lines) => {
   } finally { renderFileEditor(); }
 } });
 const visualizations = createVisualizations({ api });
-const titles = { foundry: 'Skill Foundry', board: 'Task board', sessions: 'Sessions', studio: 'Studio', workspace: 'Tasks', files: 'Project files', visualizations: 'Visualizations', agents: 'Agents', history: 'Run library', memory: 'Memory', settings: 'Connections', terminal: 'Terminal', about: 'About Nexus', 'code-map': 'Code map' };
+const titles = { home: 'Home', chat: 'Conversations', files: 'Files', 'code-map': 'Code map', terminal: 'Terminal', agents: 'Agents & teams', workspace: 'Tasks', board: 'Task board', history: 'Run library', memory: 'Memory', sessions: 'Imported sessions', foundry: 'Skill Foundry', studio: 'Studio', visualizations: 'Visualizations', settings: 'Connections', appearance: 'Appearance', about: 'About NexusIDE' };
 function showTab(tab) {
   if (!Object.hasOwn(titles, tab)) return;
   if (tab !== 'visualizations') visualizations.suspend();
+  if (tab === 'chat') action(() => chat.show())(); else chat.hide();
   for (const section of document.querySelectorAll('.tab')) section.hidden = section.id !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.classList.toggle('active', b.dataset.tab === tab);
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   $('page-title').textContent = titles[tab];
+  $('app-shell').dataset.view = tab;
+  shell?.viewChanged(tab);
+  saveUiState({ lastView: tab });
+  if (tab === 'home') { home?.show(); loadProjectConfig(); }
+  if (tab === 'settings') loadProjectConfig();
   if (tab === 'foundry') action(() => foundry.load())();
+  if (tab === 'settings') action(() => providerKeys.load())();
   if (tab === 'board') action(() => coordination.board())();
   if (tab === 'sessions') action(() => coordination.sessionList())();
   if (tab === 'studio') action(() => studio.load())();
@@ -94,7 +121,24 @@ function showTab(tab) {
   if (tab === 'visualizations') { visualizations.load(); visualizations.resume(); }
 }
 for (const button of document.querySelectorAll('[data-tab]')) button.onclick = () => showTab(button.dataset.tab);
-createWorkbench({ showTab, titles });
+createWorkbench({ showTab, titles, themeControl: appearance.themeSelect(), actions: [
+  { id: 'new-conversation', label: 'New conversation', run: () => chat.compose().catch(error => { $('notice').textContent = error.message; }) },
+  { id: 'toggle-sidebar', label: 'Toggle sidebar (⌘B)', run: () => shell.toggleSidebar() },
+  { id: 'toggle-inspector', label: 'Toggle inspector (⌘⇧I)', run: () => shell.toggleInspector() },
+  { id: 'toggle-terminal', label: 'Toggle terminal dock (⌘J)', run: () => shell.toggleDock() },
+  { id: 'focus-mode', label: 'Toggle focus mode', run: () => shell.toggleFocus() },
+  ...(window.nexusDesktop?.canSwitch ? [{ id: 'open-project', label: 'Open another project…', run: () => window.nexusDesktop.openProject() }] : []),
+  { id: 'theme-system', label: 'Theme: System', run: () => appearance.set({ theme: 'system' }) },
+  ...THEMES.map(theme => ({ id: `theme-${theme.id}`, label: `Theme: ${theme.name}`, run: () => appearance.set({ theme: theme.id }) })),
+] });
+const decideApproval = async (id, allow) => { await api('approval', 'POST', { id, allow }); await refresh(); };
+// The inspector repeats pending approvals with their exact request, so they
+// stay reachable from any view. Decisions use the same endpoint as Tasks.
+const renderInspectorApprovals = createApprovalView({
+  container: $('inspector-approvals'), summary: $('inspector-approval-status'), review: $('inspector-review'),
+  showWorkspace: () => shell?.showInspector('activity'), fallback: $('inspector-job-status'), decide: decideApproval,
+  notice: message => { $('notice').textContent = message; },
+});
 const renderApprovals = createApprovalView({
   container: $('approvals'), summary: $('approval-status'), review: $('review-approvals'),
   showWorkspace: () => showTab('workspace'), fallback: $('task-status'),
@@ -103,13 +147,66 @@ const renderApprovals = createApprovalView({
 });
 const terminalView = createTerminalView({ api, notice: message => { $('notice').textContent = message; } });
 const foundry = createFoundry({api,notice:message=>{$('notice').textContent=message;}});
-const coordination = createCoordination({api,openRun:async id=>{const run=await api('runs/'+encodeURIComponent(id));selectedRun=run;$('transcript').textContent=JSON.stringify(run,null,2);renderDistillButton();showTab('history');},notice:message=>{$('notice').textContent=message;},handoff:task=>{$('task').value=task;showTab('workspace');$('task').focus();}});
+async function openRunRecord(id){const run=await api('runs/'+encodeURIComponent(id));selectedRun=run;$('transcript').textContent=JSON.stringify(run,null,2);renderDistillButton();showTab('history');}
+const chat = createChat({ api, token, notice: message => { $('notice').textContent = message; }, openRun: openRunRecord, openTab: tab => showTab(tab),
+  onThreads: threads => { shell?.renderRecent(threads); home?.setThreads(threads); },
+  onOpenThread: id => { saveUiState({ lastThread: id }); document.querySelector('#chat .chat-layout').classList.remove('show-side'); $('chat-side-toggle').setAttribute('aria-expanded', 'false'); },
+  onDraftChange: (id, text) => saveUiState({ drafts: { [id]: text.slice(0, 20000) } }) });
+shell = createShell({ api, terminal: terminalView, notice: message => { $('notice').textContent = message; },
+  onNewConversation: () => chat.compose().catch(error => { $('notice').textContent = error.message; }),
+  onOpenThread: id => chat.openThread(id) });
+teams = createTeams({ api, notice: message => { $('notice').textContent = message; }, runTeam: name => {
+  $('use-team').checked = false; updateTeamPicker();
+  $('agent-select').value = 'team:' + name; showTab('workspace'); $('task').focus();
+} });
+home = createHome({ api, chat, showTab, openRun: openRunRecord, saveUiState, appearance, desktop: window.nexusDesktop,
+  notice: message => { $('notice').textContent = message; },
+  runTeam: async (name, task, demo) => { const result = await api('run', 'POST', { team: name, task, demo, allowCommands: false }); activeJob = result.id; showTab('workspace'); await refresh(); } });
+appearance.onChange(({ terminal }) => terminalView.setTheme(terminal));
+appearance.mountSettings($('appearance'));
+$('chat-side-toggle').onclick = () => {
+  const layout = document.querySelector('#chat .chat-layout'), open = !layout.classList.contains('show-side');
+  layout.classList.toggle('show-side', open); $('chat-side-toggle').setAttribute('aria-expanded', String(open));
+  if (open) $('chat-search').focus();
+};
+async function loadProjectConfig() { try { projectConfig = await api('config'); await home?.refreshConfig(); } catch { /* keep the last known configuration */ } }
+// Which demo switch applies depends on the view; the status bar shows it.
+function currentDemo() {
+  const view = $('app-shell').dataset.view;
+  return view === 'chat' ? $('chat-demo').checked : view === 'workspace' ? $('demo').checked : view === 'home' ? $('home-demo').checked : undefined;
+}
+function renderInspector(job, activity) {
+  $('inspector-job-status').textContent = job ? `${activity.status}${job.team ? ` · ${job.team.name}` : ''}` : 'No task has run in this session.';
+  renderWhenChanged($('inspector-events'), JSON.stringify(activity.actions), () => $('inspector-events').replaceChildren(...activity.actions.slice(-8).map(item => {
+    const row = node('li'); row.dataset.outcome = item.outcome; row.append(node('span', item.label));
+    if (item.at) { const time = node('time', new Date(item.at).toLocaleTimeString()); time.dateTime = item.at; row.append(time); }
+    return row;
+  })));
+  $('inspector-evidence').textContent = job ? activity.evidence : '';
+  const teamKey = JSON.stringify([job?.team ? [job.id, job.status, job.events.length] : null, state.approvals.map(a => a.id), state.agents.map(a => [a.name, a.permissions])]);
+  renderWhenChanged($('inspector-team-body'), teamKey, () => teams.renderInspector($('inspector-team-body'), job?.team ? job : null, state.approvals, state.agents));
+  const route = projectConfig?.routes?.default, provider = route && projectConfig.providers?.[route];
+  const context = [['Folder', state.root], ['Agents', String(state.agents.length)], ['Teams', String(state.teams.filter(f => f.endsWith('.json')).length)], ['Skills', String(state.skills.length)],
+    ['Memories', String(Array.isArray(state.memories) ? state.memories.length : 0)], ['Default route', provider ? `${route}${provider.model ? ` · ${provider.model}` : ''}` : 'None set'], ['Tasks demo', $('demo').checked ? 'On (scripted)' : 'Off (live model)']];
+  renderWhenChanged($('inspector-context-list'), JSON.stringify(context), () => $('inspector-context-list').replaceChildren(...context.flatMap(([term, value]) => [node('dt', term), node('dd', value)])));
+  // Usage comes from the run record itself; nothing is estimated here.
+  if (job && job.status !== 'running' && job.result && usageFor !== job.result) {
+    usageFor = job.result;
+    if (job.team) $('inspector-usage').textContent = 'Team runs record usage for each step. Open the steps in the Run library.';
+    else api('runs/' + encodeURIComponent(job.result)).then(run => {
+      const usage = run.usage;
+      $('inspector-usage').textContent = !usage ? 'This run did not record usage.'
+        : usage.reported === false ? `${run.provider} did not report complete usage. Recorded so far: ${usage.input} input and ${usage.output} output tokens.`
+        : `${usage.input.toLocaleString()} input and ${usage.output.toLocaleString()} output tokens, reported by ${run.provider}.${Number.isFinite(usage.estimatedCost) ? ` Estimated cost $${usage.estimatedCost.toFixed(4)} from your configured rates.` : ''}`;
+    }).catch(() => { $('inspector-usage').textContent = 'Usage for the last run could not be read.'; });
+  }
+}
+const coordination = createCoordination({api,openRun:openRunRecord,notice:message=>{$('notice').textContent=message;},handoff:task=>{$('task').value=task;showTab('workspace');$('task').focus();}});
 const studio = createStudio({api,token,notice:message=>{$('notice').textContent=message;}});
 if (initialToken === 'about') showTab('about');
 const motionStudio = createMotionStudio({api,token,notice:message=>{$('notice').textContent=message;}});
 createCliAccounts({ api, onConnected: () => providerPicker.loadConfig(), terminal: terminalView, showTerminal: () => showTab('terminal'), notice: message => { $('notice').textContent = message; } });
 function render() {
-  $('project-path').textContent = state.root;
   $('app-version').textContent = `NexusIDE v${state.version}`;
   $('about-version').textContent = `Version ${state.version} · Development build`;
   $('stats').replaceChildren(...[[state.agents.length, 'AVAILABLE AGENTS'], [state.runs.length, 'RUN RECORDS'], [state.skills.length, 'INSTALLED SKILLS']].map(([count, label]) => { const n = node('div', undefined, 'stat'); n.append(node('strong', count), node('span', label)); return n; }));
@@ -119,6 +216,7 @@ function render() {
     $('agent-select').replaceChildren(...state.agents.map(a => { const o = node('option', a.name); o.value = a.name; return o; }), ...state.teams.map(t => { const name = t.slice(0, -5), o = node('option', 'Team · ' + name); o.value = 'team:' + name; return o; }));
     if ([...$('agent-select').options].some(o => o.value === selected)) $('agent-select').value = selected;
   });
+  renderTeamPicker();
   renderMemoryAgentOptions();
   providerPicker.setAgents(state.agents);
   renderWhenChanged($('agent-cards'), JSON.stringify(state.agents), () => $('agent-cards').replaceChildren(...state.agents.map(a => { const card = node('button', undefined, 'agent-card'); card.append(node('h3', a.name), node('p', a.instructions.slice(0, 125)), node('small', Object.entries(a.permissions).filter(([,v]) => v).map(([k]) => k).join(' · '))); card.onclick = action(async () => { agentEditor.select(a); renderAgentEditor(); renderLoadout(a); await loadProjectMemories(true); }); return card; })));
@@ -197,11 +295,15 @@ function render() {
   $('run-form').querySelector('[type="submit"]').disabled = state.jobs.some(j => j.status === 'running');
   planButton.disabled = state.jobs.some(j => j.status === 'running');
   renderApprovals(state.approvals);
+  renderInspectorApprovals(state.approvals); $('inspector-approvals-empty').hidden = state.approvals.length > 0;
+  shell.updateStatus({ state, config: projectConfig, demo: currentDemo() });
+  teams.update(state); home.update(state);
+  renderInspector(job, activity);
   const memoryJobKey = JSON.stringify(state.jobs.map(j => [j.id, j.status]));
   if (memoryLoaded && lastMemoryJobKey && memoryJobKey !== lastMemoryJobKey && !$('memory').hidden) action(() => refreshDrafts())();
   lastMemoryJobKey = memoryJobKey;
 }
-async function refresh() { state = await api('state'); render(); motionStudio.update(state.jobs); await studio.update(state.jobs); }
+async function refresh() { state = await api('state'); render(); chat.update(state); motionStudio.update(state.jobs); await studio.update(state.jobs); }
 const layerLabels = { L1: 'Facts & decisions', L2: 'Summary', L3: 'Preference' };
 function memoryOption(value, text) { const option = node('option', text); option.value = value; return option; }
 function memoryLabel(text, input) { const label = node('label', text); label.append(input); return label; }
@@ -507,9 +609,51 @@ reloadFile.onclick = action(async () => {
   const opening = fileEditor.open(fileEditor.path, true); renderFileEditor();
   try { await opening; } finally { renderFileEditor(); }
 });
-$('run-form').onsubmit = action(async () => { const choice = $('agent-select').value; const result = await api('run', 'POST', { ...(choice.startsWith('team:') ? { team: choice.slice(5) } : { agent: choice }), task: $('task').value, demo: $('demo').checked, allowCommands: $('commands').checked }); activeJob = result.id; await refresh(); });
+$('run-form').onsubmit = action(async () => {
+  const choice = $('agent-select').value, several = $('use-team').checked;
+  if (several && pickedAgents.length < 2) throw new Error('Tick at least two agents, or turn off "Use several agents".');
+  const target = several ? { agents: [...pickedAgents], teamMode: teamModeValue() } : choice.startsWith('team:') ? { team: choice.slice(5) } : { agent: choice };
+  const result = await api('run', 'POST', { ...target, task: $('task').value, demo: $('demo').checked, allowCommands: $('commands').checked }); activeJob = result.id; await refresh();
+});
 const planButton = node('button', 'Plan this task first →', 'subtle'); planButton.type = 'button'; $('run-form').append(planButton);
-planButton.onclick = action(async () => { const result = await api('run', 'POST', { mode: 'plan', task: $('task').value, demo: $('demo').checked }); activeJob = result.id; await refresh(); });
+planButton.onclick = action(async () => {
+  // With agents ticked, the planner may only use those agents.
+  const limited = $('use-team').checked && pickedAgents.length > 0;
+  const result = await api('run', 'POST', { mode: 'plan', task: $('task').value, demo: $('demo').checked, ...(limited ? { agents: [...pickedAgents] } : {}) }); activeJob = result.id; await refresh();
+});
+// Several agents: the ticked agents run as one team, in the order they were ticked.
+function teamModeValue() { return document.querySelector('input[name="team-mode"]:checked')?.value || 'sequence'; }
+function asksFirst(agent) { return Boolean(agent && (agent.permissions?.write || agent.permissions?.execute || agent.mcp?.length || agent.applications?.length)); }
+function spokenList(names) { return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`; }
+function updateTeamPicker() {
+  const on = $('use-team').checked, agents = state?.agents || [], count = pickedAgents.length;
+  $('team-picker').hidden = !on;
+  $('agent-select').disabled = on;
+  for (const label of $('team-agents').children) {
+    const box = label.querySelector('input'), place = pickedAgents.indexOf(box.value);
+    label.querySelector('.team-order').textContent = place < 0 ? '' : String(place + 1);
+    box.disabled = place < 0 && count >= 8;
+  }
+  const writers = pickedAgents.some(name => asksFirst(agents.find(a => a.name === name)));
+  $('team-hint').textContent = count === 0 ? 'Tick two or more agents. They run in the order you tick them.'
+    : count === 1 ? 'Tick at least one more agent.'
+    : (teamModeValue() === 'sequence' ? `${pickedAgents.join(' → ')}: each builds on the previous report.` : `${spokenList(pickedAgents)} work separately. Steps that change files take turns.`)
+      + (writers ? ' Agents that can change files ask before their step.' : '') + ' Plan this task first uses only these agents.' + (count >= 8 ? ' Eight is the most a team can take here.' : '');
+}
+function renderTeamPicker() {
+  const names = state.agents.map(a => a.name);
+  pickedAgents = pickedAgents.filter(name => names.includes(name));
+  renderWhenChanged($('team-agents'), JSON.stringify(names), () => $('team-agents').replaceChildren(...names.map(name => {
+    const label = node('label', undefined, 'team-agent'), box = node('input');
+    box.type = 'checkbox'; box.value = name; box.checked = pickedAgents.includes(name);
+    box.onchange = () => { pickedAgents = box.checked ? [...pickedAgents, name] : pickedAgents.filter(n => n !== name); updateTeamPicker(); };
+    label.append(box, node('span', name), node('span', '', 'team-order'));
+    return label;
+  })));
+  updateTeamPicker();
+}
+$('use-team').onchange = updateTeamPicker;
+document.querySelectorAll('input[name="team-mode"]').forEach(radio => { radio.onchange = updateTeamPicker; });
 $('cancel').onclick = action(async () => { await api('cancel', 'POST', { id: activeJob }); await refresh(); });
 $('save-agent').onclick = action(async () => {
   if ($('save-agent').disabled) return;
@@ -535,6 +679,7 @@ $('memory-form').onsubmit = action(async () => {
 });
 const option = (value, label) => { const o = node('option', label); o.value = value; return o; };
 const providerPicker = createProviderPicker(api, renderProviders);
+const providerKeys = createProviderKeys({ api, changed: () => providerPicker.refreshProviders() });
 function renderProviders() {
   const picker = providerPicker, p = picker.catalog.find(p => p.id === picker.provider);
   renderWhenChanged($('provider-picker'), JSON.stringify(picker.catalog), () => {
@@ -588,7 +733,15 @@ $('save-config').onclick = action(async () => {
   await providerPicker.saveConfig();
   $('notice').textContent = providerPicker.dirty ? 'Connections saved. Newer edits are still unsaved.' : 'Connections saved.';
 });
-(async () => { try { await refresh(); await providerPicker.loadConfig(); await providerPicker.refreshProviders(); } catch (e) { $('notice').textContent = e.message; } setInterval(() => refresh().catch(e => { $('notice').textContent = e.message; }), 2000); })();
+(async () => { try {
+  // Restore appearance, layout, drafts and the last view, then show it.
+  const [saved] = await Promise.all([shell.load(), appearance.load()]);
+  chat.restore({ drafts: saved.drafts, lastThread: saved.lastThread });
+  home.load(saved);
+  await refresh(); await loadProjectConfig();
+  await chat.loadThreads().catch(error => { $('notice').textContent = error.message; });
+  showTab(initialToken === 'about' ? 'about' : Object.hasOwn(titles, saved.lastView) ? saved.lastView : 'home');
+  await providerPicker.loadConfig(); await providerPicker.refreshProviders(); } catch (e) { $('notice').textContent = e.message; } setInterval(() => refresh().catch(e => { $('notice').textContent = e.message; }), 2000); })();
 
 $('install-agent-library').onclick = action(async () => {
   const result = await api('agent-library', 'POST', {});

@@ -54,5 +54,7 @@ export function createTerminalView({ api, notice }) {
   $('terminal-stop').onclick = () => api('terminal/stop', 'POST', {}).then(poll).catch(error => notice(error.message));
   $('terminal-form').onsubmit = event => { event.preventDefault(); input($('terminal-input').value + '\r'); $('terminal-input').value = ''; };
   poll().catch(error => notice(error.message));
-  return { start, resize, poll };
+  // Colours follow the Appearance setting (theme or classic dark).
+  function setTheme(colors) { terminal.options.theme = { ...terminal.options.theme, ...colors }; }
+  return { start, resize, poll, setTheme };
 }

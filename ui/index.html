@@ -12,38 +12,110 @@
   <script src="/app.js" type="module"></script>
 </head>
 <body>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5M6.5 10v10h11V10"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14v10.5H10L5 19.5z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2.5h9v10.5h-17z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.4-3.3 2.8-5.3 5.5-5.3s5.1 2 5.5 5.3"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.8 14.4c2.5-.4 4.5 1.4 4.8 4.4"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10M4 6.5l1.5 1.5L8 5.3M4 12l1.5 1.5L8 10.8M4 17.5 5.5 19 8 16.3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5h5.5A2.5 2.5 0 0 1 12 7.5V20a2 2 0 0 0-2-2H4zM20 5h-5.5A2.5 2.5 0 0 0 12 7.5V20a2 2 0 0 1 2-2h6z"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6M6 6l1.8 1.8M16.2 16.2 18 18M6 18l1.8-1.8M16.2 7.8 18 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></symbol>
+    <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
+  </svg>
   <a class="skip-link" href="#main-content">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/" aria-label="NexusIDE home">
-        <span class="brand-mark" aria-hidden="true">
-          <img src="/brand/nexus-symbol.svg" width="32" height="32" alt="">
-        </span>
-        <strong>Nexus<span>IDE</span></strong><span class="brand-context">Agent workspace</span>
-      </a>
-      <nav aria-label="Workspace">
-        <div class="nav-group" role="group" aria-label="Develop"><span class="nav-label">Develop</span><div>
-          <button class="active" data-tab="workspace" aria-current="page">Workspace</button>
-          <button data-tab="agents">Agents</button><button data-tab="board">Task board</button>
-          <button data-tab="history">Run library</button><button data-tab="files">Project files</button><button data-tab="terminal">Terminal</button>
-        </div></div>
-        <div class="nav-group" role="group" aria-label="Project intelligence"><span class="nav-label">Project intelligence</span><div>
-          <button data-tab="memory">Memory</button><button data-tab="foundry">Skill Foundry</button>
-          <button data-tab="sessions">Sessions</button><button data-tab="code-map">Code map</button>
-        </div></div>
-        <div class="nav-group" role="group" aria-label="Tools and settings"><span class="nav-label">Tools & settings</span><div>
-          <button data-tab="studio">Studio</button><button data-tab="visualizations">Visualizations</button>
-          <button data-tab="settings">Connections</button><button data-tab="about">About</button>
-        </div></div>
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+      <div class="sidebar-head">
+        <a class="brand" href="/" aria-label="NexusIDE home"><img class="brand-symbol" src="/brand/nexus-symbol.svg" width="26" height="26" alt=""><span class="brand-name">NexusIDE</span></a>
+        <button id="sidebar-toggle" class="icon-button sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse or expand the sidebar (⌘B)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-panel-left"/></svg></button>
+      </div>
+      <button id="new-conversation" class="primary new-conversation" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span class="nav-text">New conversation</span></button>
+      <nav class="side-nav" aria-label="Workspace">
+        <p class="nav-label"><span class="nav-text">Workspace</span></p>
+        <button data-tab="home"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-home"/></svg><span class="nav-text">Home</span></button>
+        <button data-tab="chat" class="active" aria-current="page"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chat"/></svg><span class="nav-text">Conversations</span></button>
+        <div class="nav-section">
+          <button class="nav-section-toggle" type="button" data-section="projects" data-default-open="true" aria-controls="nav-projects" aria-expanded="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-folder"/></svg><span class="nav-text">Projects</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
+          <div class="nav-sub" id="nav-projects"><button data-tab="files"><span class="nav-text">Files</span></button><button data-tab="code-map"><span class="nav-text">Code map</span></button><button data-tab="terminal"><span class="nav-text">Terminal</span></button></div>
+        </div>
+        <button data-tab="agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-users"/></svg><span class="nav-text">Agents &amp; teams</span></button>
+        <div class="nav-section">
+          <button class="nav-section-toggle" type="button" data-section="tasks" data-default-open="true" aria-controls="nav-tasks" aria-expanded="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-tasks"/></svg><span class="nav-text">Tasks &amp; runs</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
+          <div class="nav-sub" id="nav-tasks"><button data-tab="workspace"><span class="nav-text">Tasks</span></button><button data-tab="board"><span class="nav-text">Task board</span></button><button data-tab="history"><span class="nav-text">Run library</span></button></div>
+        </div>
+        <div class="nav-section">
+          <button class="nav-section-toggle" type="button" data-section="knowledge" data-default-open="false" aria-controls="nav-knowledge" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg><span class="nav-text">Knowledge</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
+          <div class="nav-sub" id="nav-knowledge"><button data-tab="memory"><span class="nav-text">Memory</span></button><button data-tab="sessions"><span class="nav-text">Imported sessions</span></button><button data-tab="foundry"><span class="nav-text">Skill Foundry</span></button></div>
+        </div>
+        <div class="nav-section">
+          <button class="nav-section-toggle" type="button" data-section="tools" data-default-open="false" aria-controls="nav-tools" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-tools"/></svg><span class="nav-text">Tools</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
+          <div class="nav-sub" id="nav-tools"><button data-tab="studio"><span class="nav-text">Studio</span></button><button data-tab="visualizations"><span class="nav-text">Visualizations</span></button></div>
+        </div>
       </nav>
-      <div class="header-actions"><span class="status-pill"><i></i>Local runtime</span></div>
-    </div>
-  </header>
-  <div class="wrap breadcrumb"><span>Workspace</span><span>/</span><span id="page-title">Tasks</span><span class="privacy-pill">Local to this computer</span></div>
-
-  <main class="wrap" id="main-content" tabindex="-1">
-    <div id="notice" role="status"></div>
-    <div class="approval-notification"><p id="approval-status" role="status" aria-atomic="true"></p><button id="review-approvals" type="button" hidden>Review approvals</button></div>
+      <div class="sidebar-recent">
+        <p class="nav-label" id="recent-label"><span class="nav-text">Recent conversations</span></p>
+        <ul id="recent-threads" class="recent-threads" aria-labelledby="recent-label"></ul>
+      </div>
+      <nav class="side-nav side-foot" aria-label="Settings">
+        <div class="nav-section">
+          <button class="nav-section-toggle" type="button" data-section="settings" data-default-open="false" aria-controls="nav-settings" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-settings"/></svg><span class="nav-text">Settings</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
+          <div class="nav-sub" id="nav-settings"><button data-tab="settings"><span class="nav-text">Connections</span></button><button data-tab="appearance"><span class="nav-text">Appearance</span></button><button data-tab="about"><span class="nav-text">About</span></button></div>
+        </div>
+      </nav>
+    </aside>
+    <div class="splitter splitter-x" id="sidebar-splitter" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
+    <div class="main-column">
+      <header class="topbar">
+        <button id="menu-toggle" class="icon-button menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg></button>
+        <nav class="breadcrumb" aria-label="Location"><span id="project-name">Project</span><span aria-hidden="true">/</span><span id="page-title">Conversations</span></nav>
+        <span class="privacy-pill">Local to this computer</span>
+        <div class="topbar-actions" id="topbar-actions">
+          <button id="focus-toggle" class="icon-button" type="button" aria-pressed="false" aria-label="Focus mode" title="Focus mode: hide the sidebar and inspector"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-focus"/></svg></button>
+          <button id="inspector-toggle" class="icon-button" type="button" aria-controls="inspector" aria-expanded="true" aria-label="Inspector" title="Show or hide the inspector (⌘⇧I)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-panel-right"/></svg></button>
+        </div>
+      </header>
+      <div class="work-area">
+        <main id="main-content" tabindex="-1">
+          <div id="notice" role="status"></div>
+          <div class="approval-notification"><p id="approval-status" role="status" aria-atomic="true"></p><button id="review-approvals" type="button" hidden>Review approvals</button></div>
+    <section id="home" class="tab" hidden aria-labelledby="home-title">
+      <div class="home">
+        <header class="home-hero">
+          <img class="home-mark" src="/brand/nexus-symbol.svg" width="52" height="52" alt="">
+          <h1 id="home-title">Your agents. Your models. One workspace.</h1>
+          <p id="home-project-line" class="helper"></p>
+        </header>
+        <form id="home-composer" class="home-composer" aria-label="Start work">
+          <label for="home-input" class="visually-hidden">Message or task</label>
+          <textarea id="home-input" rows="3" maxlength="30000" placeholder="Ask a question, describe a task or start a project…" aria-describedby="home-target-note"></textarea>
+          <div class="home-composer-row">
+            <label class="home-target">Send to<select id="home-target"></select></label>
+            <label class="check"><input id="home-demo" type="checkbox" checked> Offline demo (scripted, not live AI)</label>
+            <button id="home-start" class="primary" type="submit">Start <span aria-hidden="true">→</span></button>
+          </div>
+          <p id="home-target-note" class="helper"></p>
+        </form>
+        <div id="home-starters" class="home-starters" role="group" aria-label="Suggested starts"></div>
+        <div class="home-grid">
+          <section aria-labelledby="home-threads-title"><h2 id="home-threads-title">Recent conversations</h2><ul id="home-threads" class="home-list"></ul></section>
+          <section aria-labelledby="home-runs-title"><h2 id="home-runs-title">Recent runs</h2><ul id="home-runs" class="home-list"></ul></section>
+          <section aria-labelledby="home-projects-title"><h2 id="home-projects-title">Projects</h2><ul id="home-projects" class="home-list"></ul></section>
+        </div>
+        <section id="home-setup" class="home-setup" aria-labelledby="home-setup-title">
+          <header class="home-setup-head"><h2 id="home-setup-title" tabindex="-1">Set up NexusIDE</h2><span id="home-setup-progress" class="soft-pill"></span><button id="home-setup-skip" class="text-button" type="button">Skip setup</button></header>
+          <ol id="home-setup-steps" class="setup-steps"></ol>
+        </section>
+        <p id="home-setup-reopen" hidden><button id="home-setup-show" class="text-button" type="button">Show the setup checklist</button></p>
+      </div>
+    </section>
     <section id="studio" class="tab" hidden>
       <header class="page-heading"><h1>Studio</h1><p>Edit local images, assemble video clips and create page layouts. Every export preserves its sources and records its recipe.</p></header>
       <button id="studio-refresh">Refresh assets and jobs</button> <button id="studio-probe">Check installed engines</button><p id="studio-engines" class="helper">FFmpeg is required for image and video edits. Engine availability is checked on request.</p>
@@ -61,7 +133,53 @@
     <section id="board" class="tab" hidden><h1>Task board</h1><p>Coordinate human and agent work. Completion is a human decision; run outcomes remain recorded separately.</p><form id="board-create"><label>Title<input id="board-title" maxlength="200" required></label><label>Description<textarea id="board-description" required></textarea></label><label><input id="board-agent" type="checkbox">Allow agents to discover and claim this task</label><button>Create task</button></form><button id="board-refresh">Refresh board</button><div id="board-cards"></div><h2>Recent execution evidence</h2><pre id="board-runs"></pre></section>
     <section id="sessions" class="tab" hidden><h1>Imported sessions</h1><p>Explicitly selected Claude-style JSONL text records. Imported content is untrusted and read only. This does not resume another vendor's native session. Review for private information before handoff.</p><form id="session-import"><label>Project transcript path<input id="session-path" placeholder="exports/conversation.jsonl" required></label><label>Title<input id="session-title" maxlength="200" required></label><button>Review and import</button></form><label>Search imported text<input id="session-search" type="search"></label><label>Goal for a new task<input id="session-goal" maxlength="4000"></label><button id="session-refresh">Refresh sessions</button><div id="session-list"></div></section>
     <section id="foundry" class="tab" hidden><h1>Skill Foundry</h1><p>Draft instructions from an authorized project source. Cite source lines, review the static scan, then approve publication and assign the skill in Agents. Draft locally or explicitly send a source to a selected model. Generated quotations are checked against source lines. Executable QA is unavailable here.</p><form id="foundry-create"><label>Source path<input id="foundry-source" placeholder="docs/reference.md" required></label><label>Skill name<input id="foundry-name" placeholder="review-input" required></label><label>Description<input id="foundry-description" maxlength="1024" required></label><label>Source rights<input id="foundry-rights" required></label><label>Grounded steps (JSON)<textarea id="foundry-steps" rows="8" required></textarea></label><button>Create draft and inspect</button></form><details><summary>Generate a candidate with a model</summary><p>Uses the source path and source rights above. This sends the entire selected text source and goal to the selected profile. One request, no tools, no automatic publication. Usage appears in the run library.</p><form id="foundry-generate"><label>Provider profile<select id="foundry-provider" required></select></label><label>Task and desired outcome<textarea id="foundry-goal" maxlength="4000" required></textarea></label><button id="foundry-generate-submit">Review and generate</button><button type="button" id="foundry-generate-cancel" disabled>Cancel generation</button></form><p id="foundry-generation-status" role="status"></p></details><button id="foundry-refresh">Refresh drafts</button><div id="foundry-list"></div><details><summary>Find and combine published skills</summary><form id="foundry-search"><label>Task keywords<input id="foundry-query" maxlength="1000" required></label><button>Search local skills</button></form><pre id="foundry-search-result"></pre><form id="foundry-selection"><label>Published skill names, comma separated<input id="foundry-selection-names" required></label><button>Review a selection plan</button></form><pre id="foundry-selection-result"></pre></details><details><summary>Governed web source</summary><p>One explicitly approved public HTTPS page. Query URLs, private networks, cross-path redirects, blocked robots rules and large/non-text responses are refused. No browser session or automatic crawling.</p><form id="web-source-form"><label>Exact public URL<input id="web-source-url" type="url" required></label><label>Usage rights or unknown status<input id="web-source-rights" required></label><button id="web-source-submit">Review and acquire</button><button type="button" id="web-source-cancel" disabled>Cancel acquisition</button></form><pre id="web-source-result" role="status"></pre><div id="web-source-list"></div></details></section>
-    <section id="workspace" class="tab">
+    <section id="chat" class="tab" aria-labelledby="chat-heading">
+      <h1 id="chat-heading" class="visually-hidden">Conversations</h1>
+      <div class="chat-layout">
+        <aside class="chat-side" id="chat-side" aria-label="Conversations and agents">
+          <button id="chat-new" class="primary chat-new" type="button">+ New conversation</button>
+          <label class="chat-search">Search conversations<input id="chat-search" type="search" maxlength="200" autocomplete="off"></label>
+          <nav aria-label="Conversation list"><ul id="chat-threads" class="chat-threads"></ul></nav>
+          <details class="chat-archived"><summary>Archived conversations</summary><ul id="chat-archived" class="chat-threads"></ul></details>
+          <h2 class="chat-side-heading">Agents</h2>
+          <ul id="chat-agents" class="chat-agents"></ul>
+          <h2 class="chat-side-heading">Project</h2>
+          <p id="chat-project" class="helper"></p>
+        </aside>
+        <section class="chat-main" aria-labelledby="chat-title">
+          <header class="chat-header">
+            <div class="chat-title-row"><button id="chat-side-toggle" class="text-button chat-side-toggle" type="button" aria-controls="chat-side" aria-expanded="false">All conversations</button><h2 id="chat-title">Start a conversation</h2><span id="chat-thread-state" class="chat-badge" hidden></span><button id="chat-archive" class="text-button" type="button" hidden>Archive</button></div>
+            <div class="chat-controls">
+              <label>Agent<select id="chat-agent"></select></label>
+              <label>Model profile<select id="chat-profile"></select></label>
+            </div>
+            <div id="chat-consent" class="chat-consent" role="alertdialog" aria-labelledby="chat-consent-text" hidden><p id="chat-consent-text"></p><button id="chat-consent-confirm" type="button">Confirm switch</button> <button id="chat-consent-cancel" type="button" class="text-button">Keep current profile</button></div>
+            <p id="chat-agent-summary" class="helper"></p>
+            <p id="chat-profile-note" class="helper" hidden><span id="chat-profile-note-text"></span> <button id="chat-open-connections" type="button" class="text-button">Open Connections</button></p>
+          </header>
+          <div id="chat-log" class="chat-log" role="log" aria-label="Conversation" tabindex="0"><p class="chat-empty" id="chat-empty">Choose an agent and send a message. Replies, tool requests and approvals appear here and are saved with this project.</p></div>
+          <button id="chat-jump" type="button" class="chat-jump" hidden>Jump to latest</button>
+          <p id="chat-live" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
+          <form id="chat-composer" class="chat-composer">
+            <label for="chat-input" class="visually-hidden">Message</label>
+            <textarea id="chat-input" rows="3" maxlength="30000" placeholder="Ask a question, attach context by path, or @mention an agent…" aria-describedby="chat-hint chat-mention"></textarea>
+            <p id="chat-mention" class="helper" role="status"></p>
+            <div class="chat-composer-row">
+              <div class="checks"><label><input id="chat-demo" type="checkbox" checked> Offline demo</label><label><input id="chat-commands" type="checkbox"> Allow command requests</label><label><input id="chat-web" type="checkbox"> Allow web sources</label></div>
+              <div class="chat-send"><button id="chat-stop" type="button" hidden>Stop reply</button><button id="chat-send" class="primary" type="submit">Send</button></div>
+            </div>
+            <p id="chat-hint" class="helper">Enter sends · Shift+Enter adds a line. Web sources and commands still need your approval for each request.</p>
+          </form>
+        </section>
+        <aside class="chat-evidence" aria-labelledby="chat-evidence-title">
+          <h2 id="chat-evidence-title">Evidence and actions</h2>
+          <p id="chat-evidence-for" class="helper">Select a reply to inspect its sources, memory and run record.</p>
+          <div id="chat-approvals"></div>
+          <div id="chat-evidence-body"></div>
+        </aside>
+      </div>
+    </section>
+    <section id="workspace" class="tab" hidden>
       <header class="page-heading">
         <h1>Agent workspace</h1>
         <p>Describe the work, choose who should handle it, and review every step.<br>Everything you need, in one workspace.</p>
@@ -72,7 +190,18 @@
             <header class="section-heading"><span>01</span><div><h2>Task setup</h2><p>Choose an agent or team and give it one clear job.</p></div></header>
             <form id="run-form">
               <div class="form-grid">
-                <label>Agent or team<select id="agent-select"></select><small>The selected role controls tools, permissions, and instructions.</small></label>
+                <div class="agent-choice">
+                  <label>Agent or team<select id="agent-select"></select><small>The selected role controls tools, permissions, and instructions.</small></label>
+                  <label class="team-toggle"><input id="use-team" type="checkbox" aria-controls="team-picker"> Use several agents</label>
+                  <fieldset class="team-picker" id="team-picker" aria-label="Several agents" hidden>
+                    <div id="team-agents" class="team-agents" role="group" aria-label="Agents to include, numbered in running order"></div>
+                    <div class="team-modes" role="radiogroup" aria-label="How the agents work together">
+                      <label><input type="radio" name="team-mode" value="sequence" checked><span>One after another<small>Each agent builds on the previous agent's report.</small></span></label>
+                      <label><input type="radio" name="team-mode" value="parallel"><span>Side by side<small>Each agent works on its own, so you can compare results.</small></span></label>
+                    </div>
+                    <p id="team-hint" class="team-hint" aria-live="polite">Tick two or more agents. They run in the order you tick them.</p>
+                  </fieldset>
+                </div>
                 <label class="task-field">Task<textarea id="task" rows="6" placeholder="Describe the outcome you want…" required></textarea><small>Be specific about the result. You can review actions before they happen.</small></label>
               </div>
               <div class="task-controls">
@@ -138,13 +267,24 @@
 
     <section id="code-map" class="tab" hidden>
       <header class="page-heading"><h1>Code map</h1><p>Find a function. Follow its callers and callees.<br>Open the source to check what the graph shows.</p></header>
-      <section class="workflow-section"><h2>Connect your code index</h2><p id="code-map-connection" class="helper" role="status">Open this tab to check the local graph connection.</p><pre id="code-map-command" hidden></pre><label class="code-map-consent"><input id="code-map-approved" type="checkbox" disabled> Allow the displayed local process and read queries for this view</label><div class="editor-actions"><button id="code-map-connect" class="secondary" disabled>Load indexes</button><button id="code-map-refresh" class="text-button">Refresh connection</button></div></section>
+      <section class="workflow-section"><h2>Connect your code index</h2><p id="code-map-connection" class="helper" role="status">Open this tab to check the local graph connection.</p><button id="code-map-setup" type="button" class="secondary" hidden>Set up Code map…</button>
+        <div id="code-map-setup-panel" class="code-map-setup" hidden>
+          <label>Executable<input id="code-map-exe" type="text" list="code-map-exe-list" placeholder="/absolute/path/to/codebase-memory-mcp" autocomplete="off" spellcheck="false"></label><datalist id="code-map-exe-list"></datalist>
+          <div class="editor-actions"><button id="code-map-check" type="button" class="secondary">Check executable</button></div>
+          <p id="code-map-exe-info" class="helper" role="status"></p>
+          <label>Folder to index<select id="code-map-scope"></select></label>
+          <label class="code-map-consent"><input id="code-map-setup-approved" type="checkbox" disabled><span id="code-map-setup-consent-text"> Check the executable first.</span></label>
+          <div class="editor-actions"><button id="code-map-configure" type="button" class="primary" disabled>Set up Code map</button></div>
+          <p id="code-map-setup-note" class="helper"></p>
+        </div>
+        <pre id="code-map-command" hidden></pre><label class="code-map-consent"><input id="code-map-approved" type="checkbox" disabled> Allow the displayed local process and read queries for this view</label><div class="editor-actions"><button id="code-map-build" class="secondary" disabled>Build index</button><button id="code-map-cancel-build" type="button" class="text-button" hidden>Cancel</button><button id="code-map-connect" class="secondary" disabled>Load indexes</button><button id="code-map-refresh" class="text-button">Refresh connection</button><button id="code-map-remove" type="button" class="text-button" disabled>Remove this project's index</button></div>
+        <div id="code-map-remove-confirm" class="code-map-remove-confirm" hidden><p class="helper">Remove this project's index from the shared codebase-memory-mcp folder? Other projects' indexes are not touched. You can build it again at any time.</p><button id="code-map-remove-run" type="button" class="primary">Remove index</button> <button id="code-map-remove-cancel" type="button" class="text-button">Keep it</button></div></section>
       <form id="code-map-form" class="code-map-controls"><label>Index<select id="code-map-project" required disabled><option value="">Load indexes first</option></select></label><label>Function or symbol<input id="code-map-query" type="text" required maxlength="120" placeholder="For example, runAgent" disabled></label><button id="code-map-search" class="primary" disabled>Find symbol</button></form>
       <p id="code-map-status" class="helper" role="status"></p><p id="code-map-freshness" class="helper"></p><div id="code-map-results" class="code-map-results"></div><section id="code-map-neighbors" hidden aria-label="Function relationships"></section>
     </section>
 
     <section id="agents" class="tab" hidden>
-      <header class="page-heading"><h1>Your agents</h1><p>Persistent roles with explicit tools and permissions.<br>Select one to review its definition.</p></header>
+      <header class="page-heading"><h1>Agents &amp; teams</h1><p>Persistent roles with explicit tools and permissions, and the teams that combine them.<br>Select an agent to review its definition, or a team to see its steps.</p></header>
       <div class="section-heading"><span>01</span><div><h2>Agent library</h2><p>Choose the right role for the work.</p></div></div>
       <button id="install-agent-library" class="secondary">Add bundled agents and teams</button><p id="agent-library-status" class="helper" role="status">Adds missing definitions; keeps your existing agents and teams.</p>
       <div class="agent-grid" id="agent-cards"></div>
@@ -155,6 +295,29 @@
           <label>Context character limit<input id="loadout-chars" type="number" min="256" max="20000" value="12000" required></label>
         </div><div id="loadout-selection" hidden><label>Selected project memories<select id="loadout-ids" multiple size="5" aria-describedby="loadout-hint loadout-status"></select><small id="loadout-hint">Hold Command on Mac or Control on Windows to select more than one. Expired memories are excluded from recall.</small></label><p id="loadout-status" class="helper" role="status"></p><button id="loadout-more" type="button" class="text-button" hidden>Load more memories</button></div><div class="checks loadout-layers"><span>Include</span><label><input type="checkbox" value="L1" data-loadout-layer checked> Facts & decisions</label><label><input type="checkbox" value="L2" data-loadout-layer checked> Summaries</label><label><input type="checkbox" value="L3" data-loadout-layer checked> Preferences</label></div></fieldset>
         <label class="agent-json-label">Full definition<textarea id="agent-editor" rows="18" spellcheck="false" aria-label="Agent definition" aria-describedby="agent-status"></textarea></label><div class="editor-actions"><button id="save-agent" class="primary" disabled>Save agent</button><button id="reload-agent" class="text-button" disabled>Reload agent</button></div><p id="agent-status" class="helper" role="status">Select an agent to edit its definition.</p></section>
+      <section class="workflow-section teams-section" aria-labelledby="teams-title"><header class="section-heading"><span>03</span><div><h2 id="teams-title">Teams</h2><p>Several agents working on one goal: who does each step, in what order, and which steps wait for your approval.</p></div><button id="team-new" class="secondary" type="button">New team</button></header>
+        <div class="teams-layout">
+          <ul id="team-list" class="team-list" aria-label="Saved teams"></ul>
+          <div class="team-main">
+            <p id="team-empty" class="helper">Select a team to see its steps, or create a new one.</p>
+            <div id="team-detail" hidden>
+              <div class="team-detail-head"><h3 id="team-detail-title"></h3><div class="team-actions"><button id="team-run" class="primary" type="button">Run in Tasks</button><button id="team-edit" type="button">Edit</button><button id="team-copy" type="button">Duplicate</button></div></div>
+              <div id="team-graph"></div>
+              <ol id="team-steps" class="team-steps"></ol>
+            </div>
+            <form id="team-builder" class="team-builder" hidden aria-labelledby="team-builder-title">
+              <h3 id="team-builder-title">Team builder</h3>
+              <label>Team name<input id="team-name" required maxlength="120" autocomplete="off" spellcheck="false"><small>Letters, numbers, dots, dashes and underscores. Saved in this project.</small></label>
+              <div id="team-step-list" class="team-step-list"></div>
+              <button id="team-add-step" type="button" class="secondary">Add step</button>
+              <div id="team-builder-preview" class="team-builder-preview"></div>
+              <p id="team-replace-row" hidden><label class="check"><input id="team-replace" type="checkbox"> Replace the saved team with this name</label></p>
+              <div class="editor-actions"><button class="primary" type="submit">Save team</button><button id="team-cancel" type="button" class="text-button">Cancel</button></div>
+              <p id="team-builder-status" class="helper" role="status"></p>
+            </form>
+          </div>
+        </div>
+      </section>
     </section>
 
     <section id="history" class="tab" hidden>
@@ -187,6 +350,17 @@
       <header class="page-heading"><h1>Connections</h1><p>Connect model providers and approved tool services.</p></header><details><summary>Account inventory and effective routes</summary><button id="account-refresh">Inspect accounts and routes</button><div id="account-details"></div><pre id="account-routes"></pre></details>
       <section class="workflow-section"><header class="section-heading"><span>01</span><div><h2>API or local model</h2><p>Choose a local model or connect with a detected provider account.</p></div></header>
         <p id="provider-credential-summary" class="helper" role="status">Checking available credentials…</p>
+        <details id="provider-keys" class="provider-keys"><summary>Save provider keys in the macOS Keychain</summary>
+          <p class="helper">Apps opened from the Dock cannot see keys exported in your terminal. Keys saved here go into your login Keychain, never into project files, and load whenever NexusIDE starts. A key exported in the terminal that started NexusIDE takes precedence for that session.</p>
+          <p id="provider-keys-unsupported" class="helper" hidden>Keychain storage is available on macOS only. Start NexusIDE from a terminal where your keys are exported.</p>
+          <div id="provider-keys-body">
+            <ul id="provider-keys-saved" class="provider-keys-saved"></ul>
+            <form id="provider-keys-form" class="provider-keys-form"><label>Key name<input id="provider-keys-name" list="provider-keys-names" required autocomplete="off" spellcheck="false" placeholder="ANTHROPIC_API_KEY"></label><datalist id="provider-keys-names"></datalist><label>Key<input id="provider-keys-value" type="password" required autocomplete="off" spellcheck="false"></label><button id="provider-keys-save" class="primary">Save in Keychain</button></form>
+            <div class="editor-actions"><button type="button" id="provider-keys-import" class="secondary">Import keys from my shell…</button></div>
+            <div id="provider-keys-import-confirm" class="provider-keys-confirm" hidden><p class="helper">NexusIDE runs your login shell once (it reads files such as ~/.zshrc), copies only provider key variables it recognises into the Keychain, and never shows their values.</p><button type="button" id="provider-keys-import-run" class="primary">Run my shell once and import</button> <button type="button" id="provider-keys-import-cancel" class="text-button">Cancel</button></div>
+            <p id="provider-keys-status" class="helper" role="status"></p>
+          </div>
+        </details>
         <form id="provider-form" class="form-grid">
           <label>Provider / account<select id="provider-picker" required><option value="">Choose a provider / account</option></select></label>
           <p id="provider-status" class="helper" role="status">Checking environment…</p>
@@ -219,9 +393,23 @@
       <section class="workflow-section"><details><summary>Advanced connections & MCP</summary><p class="helper">Edit custom endpoints, existing profiles, and tool services. Use environment variable names for secrets.</p><textarea id="config-editor" rows="24" spellcheck="false" aria-label="Connection configuration" aria-describedby="config-status"></textarea><div class="editor-actions"><button id="save-config" class="primary" disabled>Save connections</button></div><p id="config-status" class="helper" role="status">Loading connections…</p></details></section>
     </section>
 
+    <section id="appearance" class="tab" hidden aria-labelledby="appearance-title">
+      <header class="page-heading"><h1 id="appearance-title">Appearance</h1><p>Themes, text size and motion. Saved for your user account on this computer and used in every project.</p></header>
+      <fieldset class="appearance-group"><legend>Theme</legend><div id="theme-cards" class="theme-cards"></div></fieldset>
+      <fieldset class="appearance-group"><legend>Text size</legend><div id="text-size-options" class="text-size-options"></div></fieldset>
+      <div class="appearance-row">
+        <label>Motion<select id="motion-choice"><option value="system">Follow the macOS setting</option><option value="reduce">Reduce motion</option><option value="full">Allow motion</option></select></label>
+        <label>Terminal colours<select id="terminal-colors"><option value="theme">Match the theme</option><option value="classic">Classic dark</option></select></label>
+      </div>
+      <p id="appearance-status" class="helper" role="status"></p>
+      <section class="appearance-preview" aria-labelledby="appearance-preview-title"><h2 id="appearance-preview-title">Preview</h2>
+        <div class="preview-sample"><p class="preview-lead">Review the analysis module and fix verified issues.</p><p class="helper">Supporting detail uses this quieter text.</p><pre class="preview-code"><code>const team = await composeTeam({ root, agents });</code></pre><p class="preview-badges"><span class="chat-badge completed">Completed</span> <span class="chat-badge failed">Failed</span> <span class="chat-badge cancelled">Cancelled</span></p></div>
+      </section>
+    </section>
+
     <section id="about" class="tab" hidden aria-labelledby="about-title">
       <header class="about-heading">
-        <div><p class="eyebrow">MEET NEXUS</p><h1 id="about-title">Many minds.<br>One workspace.</h1><p class="about-intro">Your agents, tools, and project context, connected by one local runtime. Choose the interface. Keep control of the work.</p><a class="primary" href="/guide">Explore the visual guide <span aria-hidden="true">→</span></a></div>
+        <div><p class="eyebrow">MEET NEXUS</p><h1 id="about-title">Your agents.<br>Your models.<br>One workspace.</h1><p class="about-intro">Your agents, tools, and project context, connected by one local runtime. Choose the interface. Keep control of the work.</p><a class="primary" href="/guide">Explore the visual guide <span aria-hidden="true">→</span></a></div>
         <div class="about-emblem" aria-hidden="true"><img src="/brand/nexus-symbol.svg" width="210" height="210" alt=""><span>A point of convergence.</span></div>
       </header>
       <div class="about-layout">
@@ -241,9 +429,59 @@
 
     <section id="terminal" class="tab" hidden>
       <header class="page-heading"><h1>Workspace terminal</h1><p>A user-operated shell in this project.<br>Its output is not sent to agents or models.</p></header>
-      <section class="workflow-section"><header class="section-heading"><span>01</span><div><h2>Local shell</h2><p>Runs directly under your account. It is not an agent sandbox.</p></div><div class="terminal-actions"><button id="terminal-start" class="secondary">Start terminal</button><button id="terminal-stop" class="text-button">Stop</button></div></header><p id="terminal-session" class="helper" role="status">Terminal is stopped.</p><div id="terminal-output" aria-label="Interactive terminal"></div><form id="terminal-form"><label>Command input<input id="terminal-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a command and press Enter"></label><button class="primary">Send</button></form></section>
+      <section class="workflow-section" id="terminal-panel"><header class="section-heading"><span>01</span><div><h2>Local shell</h2><p>Runs directly under your account. It is not an agent sandbox.</p></div><div class="terminal-actions"><button id="terminal-start" class="secondary">Start terminal</button><button id="terminal-stop" class="text-button">Stop</button></div></header><p id="terminal-session" class="helper" role="status">Terminal is stopped.</p><div id="terminal-output" aria-label="Interactive terminal"></div><form id="terminal-form"><label>Command input<input id="terminal-input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a command and press Enter"></label><button class="primary">Send</button></form></section>
+      <p id="terminal-docked-note" class="helper" hidden>The terminal is docked at the bottom of the window. <button id="terminal-undock" type="button" class="text-button">Move it back here</button></p>
     </section>
-  </main>
-  <footer class="site-footer"><div class="wrap"><span><span id="app-version">NexusIDE</span> · A clearer way to work with agents.</span><span id="project-path"></span></div></footer>
+        </main>
+        <div class="splitter splitter-x" id="inspector-splitter" role="separator" aria-orientation="vertical" aria-label="Resize inspector" tabindex="0"></div>
+        <aside class="inspector" id="inspector" aria-label="Inspector">
+          <div class="inspector-head">
+            <div class="inspector-tabs" role="tablist" aria-label="Inspector views">
+              <button role="tab" id="inspector-tab-activity" data-panel="activity" aria-controls="inspector-activity" aria-selected="true" type="button">Activity</button>
+              <button role="tab" id="inspector-tab-team" data-panel="team" aria-controls="inspector-team" aria-selected="false" tabindex="-1" type="button">Team</button>
+              <button role="tab" id="inspector-tab-context" data-panel="context" aria-controls="inspector-context" aria-selected="false" tabindex="-1" type="button">Context</button>
+            </div>
+            <button id="inspector-close" class="icon-button" type="button" aria-label="Close inspector"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
+          </div>
+          <section id="inspector-activity" role="tabpanel" aria-labelledby="inspector-tab-activity" class="inspector-panel">
+            <h2 class="inspector-heading">Action review</h2>
+            <p id="inspector-approval-status" class="helper" role="status" aria-atomic="true"></p><p id="inspector-approvals-empty" class="helper">No actions are waiting for approval.</p><button id="inspector-review" type="button" class="text-button" hidden>Go to the first request</button>
+            <div id="inspector-approvals" class="inspector-approvals"></div>
+            <h2 class="inspector-heading">Current task</h2>
+            <p id="inspector-job-status" class="inspector-meta">No task has run in this session.</p>
+            <ol id="inspector-events" class="inspector-events"></ol>
+            <p id="inspector-evidence" class="helper"></p>
+          </section>
+          <section id="inspector-team" role="tabpanel" aria-labelledby="inspector-tab-team" class="inspector-panel" hidden>
+            <h2 class="inspector-heading">Agent team</h2>
+            <div id="inspector-team-body"></div>
+          </section>
+          <section id="inspector-context" role="tabpanel" aria-labelledby="inspector-tab-context" class="inspector-panel" hidden>
+            <h2 class="inspector-heading">Project</h2>
+            <dl id="inspector-context-list" class="inspector-dl"></dl>
+            <h2 class="inspector-heading">Last run usage</h2>
+            <p id="inspector-usage" class="helper">No completed run yet.</p>
+          </section>
+        </aside>
+      </div>
+      <div class="splitter splitter-y" id="dock-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize terminal dock" tabindex="0"></div>
+      <section class="dock" id="dock" aria-labelledby="dock-title" hidden>
+        <div class="dock-head"><h2 id="dock-title">Terminal</h2><button id="dock-close" class="icon-button" type="button" aria-label="Close terminal dock"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+        <div id="dock-body" class="dock-body"></div>
+      </section>
+      <footer class="statusbar">
+        <span class="status-item status-runtime"><i aria-hidden="true"></i>Local runtime</span>
+        <span class="status-item" id="status-project"></span>
+        <span class="status-item" id="status-model"></span>
+        <span class="status-item" id="status-run">Idle</span>
+        <span class="status-item status-demo" id="status-demo" hidden></span>
+        <button class="status-item status-approvals" id="status-approvals" type="button" hidden></button>
+        <span class="status-spacer"></span>
+        <button class="status-item" id="dock-toggle" type="button" aria-controls="dock" aria-expanded="false" title="Show or hide the terminal dock (⌘J)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg><span>Terminal</span></button>
+        <span class="status-item" id="app-version">NexusIDE</span>
+      </footer>
+    </div>
+    <div class="drawer-scrim" id="drawer-scrim"></div>
+  </div>
 </body>
 </html>

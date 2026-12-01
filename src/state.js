@@ -6,7 +6,7 @@ import { boundedRead } from './bounded-read.js';
 import { openDatabase } from './sqlite.js';
 
 export const MAX_STATE_BYTES = 20_000_000;
-const databaseFolders = new Set(['runs', 'workflows', 'memory', 'memory-drafts', 'board-tasks']);
+const databaseFolders = new Set(['runs', 'workflows', 'memory', 'memory-drafts', 'board-tasks', 'threads']);
 const absent = (folder, name) => Object.assign(new Error(`State record does not exist: ${folder}/${name}`), { code: 'ENOENT' });
 const collision = (folder, name) => Object.assign(new Error(`State record already exists: ${folder}/${name}`), { code: 'EEXIST' });
 
@@ -171,6 +171,33 @@ export async function updateBoardRecord(root, name, expectedRevision, data) {
   try {
     const result = db.prepare("UPDATE state_records SET data=? WHERE folder='board-tasks' AND name=? AND json_extract(data,'$.revision')=?").run(serialized, name, expectedRevision);
     if (result.changes !== 1) throw new Error('Task changed. Refresh before editing.');
+  } finally { db.close(); }
+}
+
+// Generic revision compare-and-swap for SQLite records that carry an integer
+// revision. A stale writer fails instead of overwriting newer state.
+export async function compareAndSwapRecord(root, folder, name, expectedRevision, data) {
+  safeName(folder); safeName(name);
+  if (!['threads'].includes(folder)) throw new Error('Compare-and-swap is not enabled for this folder.');
+  if (!Number.isSafeInteger(expectedRevision) || data?.revision !== expectedRevision + 1) throw new Error('Invalid record revision.');
+  const serialized = serialize(data), db = await stateDatabase(root, folder);
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = db.prepare("UPDATE state_records SET data=?, started=?, created=?, scope=?, agent=? WHERE folder=? AND name=? AND json_extract(data,'$.revision')=?").run(serialized, ...metadata(data), folder, name, expectedRevision);
+      if (result.changes !== 1) throw Object.assign(new Error('Record changed. Reload before continuing.'), { code: 'ECONFLICT' });
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  } finally { db.close(); }
+}
+
+/** Conversation summaries without turn bodies, newest activity first. */
+export async function threadSummaries(root, limit = 200) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Thread result limit must be 1–1000.');
+  const db = await stateDatabase(root, 'threads');
+  try {
+    return db.prepare("SELECT json_remove(data,'$.turns','$.profileChanges') AS data, json_array_length(data,'$.turns') AS turns FROM state_records WHERE folder='threads' ORDER BY json_extract(data,'$.updatedAt') DESC, name LIMIT ?")
+      .all(limit).map(row => ({ ...JSON.parse(row.data), turnCount: row.turns }));
   } finally { db.close(); }
 }
 

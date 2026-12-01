@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { saveConfig } from '../src/config.js';
 
@@ -17,8 +17,8 @@ export async function checkAccessibility({ evaluate, send, until, root, checks =
   await key('Escape', 'Escape', 27);
   assert.deepEqual(await evaluate(`({open:document.querySelector('dialog').open, focus:document.activeElement.id})`), { open: false, focus: 'command-trigger' });
   checks.push('palette-keyboard-dismissal-and-focus-return');
-  await evaluate(`document.getElementById('command-trigger').click(); const search = document.querySelector('.command-palette input'); search.value = 'Project files'; search.dispatchEvent(new Event('input'));`);
-  assert.match(await evaluate(`document.getElementById('command-status').textContent`), /^1 matching workspace/);
+  await evaluate(`document.getElementById('command-trigger').click(); const search = document.querySelector('.command-palette input'); search.value = 'Files'; search.dispatchEvent(new Event('input'));`);
+  assert.match(await evaluate(`document.getElementById('command-status').textContent`), /^1 matching item\b/);
   await key('ArrowDown', 'ArrowDown', 40); await key('Enter', 'Enter', 13);
   await until(`!document.getElementById('files').hidden`);
   assert.equal(await evaluate(`document.activeElement === document.querySelector('#files h1')`), true);
@@ -70,5 +70,117 @@ export async function checkAccessibility({ evaluate, send, until, root, checks =
       checks.push(`real-runtime-approval-${outcome}-status-and-side-effects`);
     }
   } finally { await new Promise(resolve => model.close(resolve)); }
+
+  // Keyboard-only conversation (offline demo): Enter sends from the composer,
+  // Shift+Enter adds a line, the reply exposes named controls and Stop hides
+  // once the reply finishes.
+  await evaluate(`document.querySelector('[data-tab="chat"]').click(); document.getElementById('chat-demo').checked = true;`);
+  await until(`!document.getElementById('chat').hidden && !document.getElementById('chat-send').disabled`);
+  // With no saved profiles the list must still be usable and say why it is short.
+  const header = await evaluate(`({ disabled: document.getElementById('chat-profile').disabled, options: [...document.getElementById('chat-profile').options].map(o => o.textContent),
+    note: document.getElementById('chat-profile-note').hidden ? '' : document.getElementById('chat-profile-note-text').textContent })`);
+  assert.equal(header.disabled, false, 'Model profile must be usable before the first message.');
+  assert.deepEqual(header.options, ['Agent route (no model set up)']);
+  assert.match(header.note, /no saved model profiles/);
+  // Choosing a profile before the first message starts the conversation with it.
+  await saveConfig(root, { version: 1, providers: { 'local-fixture': { kind: 'compatible', model: 'fixture', baseUrl: 'http://127.0.0.1:9/v1' } }, routes: {}, mcp: {} });
+  await evaluate(`document.querySelector('[data-tab="workspace"]').click(); document.querySelector('[data-tab="chat"]').click()`);
+  await until(`[...document.getElementById('chat-profile').options].some(o => o.value === 'local-fixture')`);
+  assert.equal(await evaluate(`document.querySelectorAll('#chat-threads [aria-current="true"]').length`), 0);
+  await evaluate(`{ const s = document.getElementById('chat-profile'); s.value = 'local-fixture'; s.dispatchEvent(new Event('change')); }`);
+  await until(`(document.getElementById('chat-profile').value === 'local-fixture' && document.querySelector('#chat-threads [aria-current="true"]')) || !document.getElementById('chat-consent').hidden`);
+  if (await evaluate(`!document.getElementById('chat-consent').hidden`)) await evaluate(`document.getElementById('chat-consent-confirm').click()`);
+  await until(`document.getElementById('chat-profile').value === 'local-fixture' && Boolean(document.querySelector('#chat-threads [aria-current="true"]')) && document.getElementById('chat-profile-note').hidden`);
+  await evaluate(`{ const input = document.getElementById('chat-input'); input.focus(); input.value = 'Keyboard-only question'; input.dispatchEvent(new Event('input')); }`);
+  await key('Enter', 'Enter', 13, 8);
+  assert.match(await evaluate(`document.getElementById('chat-input').value`), /\n$/, 'Shift+Enter must add a line, not send.');
+  await key('Enter', 'Enter', 13);
+  await until(`[...document.querySelectorAll('#chat-log .chat-turn.assistant .chat-badge')].some(badge => badge.textContent === 'Completed')`);
+  const chat = await evaluate(`({ turns: document.querySelectorAll('#chat-log .chat-turn').length, input: document.getElementById('chat-input').value, focus: document.activeElement.id,
+    actions: [...document.querySelectorAll('#chat-log .chat-turn-actions button')].map(b => b.textContent), stopHidden: document.getElementById('chat-stop').hidden,
+    thread: document.querySelector('#chat-threads [aria-current="true"]')?.textContent || '' })`);
+  assert.equal(chat.turns, 2);
+  assert.equal(chat.input, '');
+  assert.equal(chat.focus, 'chat-input', 'Focus stays in the composer after sending.');
+  assert.ok(chat.actions.some(text => text.startsWith('Evidence')) && chat.actions.includes('Run record'));
+  assert.equal(chat.stopHidden, true);
+  assert.match(chat.thread, /Keyboard-only question/);
+  checks.push('chat-keyboard-send-newline-and-reply-controls');
+
+  // Evidence pane: find-sources form, run graph diagram and review shortcut by keyboard.
+  const press = async label => {
+    assert.equal(await evaluate(`{ const b = [...document.querySelectorAll('#chat-evidence-body button, #chat-log button')].find(b => b.textContent.startsWith(${JSON.stringify(label)})); b ? (b.focus(), true) : false }`), true, `${label} button missing`);
+    await key('Enter', 'Enter', 13);
+  };
+  await press('Evidence');
+  await until(`[...document.querySelectorAll('#chat-evidence-body button')].some(b => b.textContent === 'Find sources…')`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#chat-evidence-body button')].some(b => b.textContent.startsWith('Request independent review (reviewer)'))`), true, 'Review shortcut must name the reviewing agent.');
+  await press('Find sources');
+  await until(`document.activeElement?.closest('.evidence-form') && document.activeElement.tagName === 'INPUT'`);
+  const form = await evaluate(`({ unlabeled: [...document.querySelectorAll('.evidence-form input, .evidence-form select, .evidence-form textarea')].filter(e => !e.labels?.length).length,
+    consentRequired: document.querySelector('.evidence-form input[type=checkbox]').required, query: document.activeElement.value })`);
+  assert.deepEqual([form.unlabeled, form.consentRequired], [0, true]);
+  assert.match(form.query, /Keyboard-only question/);
+  await press('Cancel');
+  await until(`[...document.querySelectorAll('#chat-evidence-body button')].some(b => b.textContent === 'Run graph')`);
+  await press('Run graph');
+  await until(`Boolean(document.querySelector('#chat-evidence-body svg.run-graph-svg'))`);
+  const graph = await evaluate(`{ const svg = document.querySelector('#chat-evidence-body svg.run-graph-svg'); const ids = svg.getAttribute('aria-labelledby').split(' ');
+    ({ role: svg.getAttribute('role'), title: document.getElementById(ids[0])?.textContent, desc: document.getElementById(ids[1])?.textContent, boxes: svg.querySelectorAll('.graph-box').length,
+       listItems: document.querySelectorAll('#chat-evidence-body .run-graph li').length, open: document.querySelector('#chat-evidence-body .run-graph-details').open }) }`);
+  assert.equal(graph.role, 'img');
+  assert.match(graph.title, /^Run graph for reply/);
+  assert.match(graph.desc, /step/);
+  assert.ok(graph.boxes >= 1 && graph.boxes === graph.listItems && graph.open);
+  checks.push('chat-evidence-find-sources-graph-and-review-by-keyboard');
+
+  // Code map without a codegraph connection says so and offers the setup path.
+  await evaluate(`document.querySelector('[data-tab="code-map"]').click()`);
+  await until(`document.getElementById('code-map-status').textContent.includes('codebase-memory-mcp')`);
+  const codeMap = await evaluate(`({ option: document.getElementById('code-map-project').options[0].textContent, setup: !document.getElementById('code-map-setup').hidden })`);
+  assert.deepEqual(codeMap, { option: 'Not set up for this project', setup: true });
+  // Set up Code map by keyboard with a stand-in executable: checked, never run here.
+  const stub = path.join(path.dirname(root), 'cbm-tools', 'codebase-memory-mcp');
+  await mkdir(path.dirname(stub), { recursive: true });
+  await writeFile(stub, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  await evaluate(`document.getElementById('code-map-setup').focus()`);
+  await key('Enter', 'Enter', 13);
+  await until(`!document.getElementById('code-map-setup-panel').hidden`);
+  const panel = await evaluate(`({ unlabeled: [...document.querySelectorAll('#code-map-setup-panel input, #code-map-setup-panel select')].filter(e => !e.labels?.length).length,
+    consentDisabled: document.getElementById('code-map-setup-approved').disabled, configureDisabled: document.getElementById('code-map-configure').disabled })`);
+  assert.deepEqual(panel, { unlabeled: 0, consentDisabled: true, configureDisabled: true });
+  await evaluate(`{ const input = document.getElementById('code-map-exe'); input.value = ${JSON.stringify(stub)}; input.dispatchEvent(new Event('input')); document.getElementById('code-map-check').focus(); }`);
+  await key('Enter', 'Enter', 13);
+  await until(`document.getElementById('code-map-exe-info').textContent.includes('SHA-256') && !document.getElementById('code-map-setup-approved').disabled`);
+  assert.match(await evaluate(`document.getElementById('code-map-setup-consent-text').textContent`), /I approve running .*codebase-memory-mcp \(SHA-256 [a-f0-9]{12}…\)/);
+  await evaluate(`{ const box = document.getElementById('code-map-setup-approved'); box.focus(); box.click(); document.getElementById('code-map-configure').focus(); }`);
+  await key('Enter', 'Enter', 13);
+  await until(`document.getElementById('code-map-setup-panel').hidden && document.getElementById('code-map-status').textContent.startsWith('Code map is set up')`);
+  await evaluate(`{ const box = document.getElementById('code-map-approved'); box.focus(); box.click(); }`);
+  assert.deepEqual(await evaluate(`({ build: document.getElementById('code-map-build').disabled, load: document.getElementById('code-map-connect').disabled, command: document.getElementById('code-map-command').textContent.includes('SHA-256') })`), { build: false, load: false, command: true });
+  checks.push('empty-profile-and-code-map-states-explain-setup');
+
+  // Connections: the Keychain panel is labelled and never shows a key value.
+  await evaluate(`document.querySelector('[data-tab="settings"]').click()`);
+  await until(`document.getElementById('provider-keys-saved').children.length > 0 || !document.getElementById('provider-keys-unsupported').hidden`);
+  await evaluate(`document.querySelector('#provider-keys summary').focus()`);
+  await key('Enter', 'Enter', 13);
+  const keysPanel = await evaluate(`({ open: document.getElementById('provider-keys').open, unlabeled: [...document.querySelectorAll('#provider-keys input')].filter(e => !e.labels?.length).length,
+    password: document.getElementById('provider-keys-value').type, importConfirmHidden: document.getElementById('provider-keys-import-confirm').hidden })`);
+  assert.deepEqual(keysPanel, { open: true, unlabeled: 0, password: 'password', importConfirmHidden: true });
+  checks.push('keychain-panel-labelled-and-masked');
+
+  // Tasks: "Use several agents" is keyboard operable, labelled, and numbers agents in tick order.
+  await evaluate(`document.querySelector('[data-tab="workspace"]').click()`);
+  await until(`document.querySelectorAll('#team-agents input').length >= 2`);
+  await evaluate(`document.getElementById('use-team').focus()`);
+  await key(' ', 'Space', 32);
+  await until(`!document.getElementById('team-picker').hidden`);
+  await evaluate(`{ const boxes = document.querySelectorAll('#team-agents input'); boxes[1].click(); boxes[0].click(); }`);
+  const picker = await evaluate(`({ unlabeled: [...document.querySelectorAll('#team-picker input')].filter(e => !e.labels?.length).length, selectDisabled: document.getElementById('agent-select').disabled,
+    order: [...document.querySelectorAll('#team-agents .team-order')].map(e => e.textContent).filter(Boolean).join(','), arrow: document.getElementById('team-hint').textContent.includes('→') })`);
+  assert.deepEqual(picker, { unlabeled: 0, selectDisabled: true, order: '2,1', arrow: true });
+  await evaluate(`{ document.querySelectorAll('#team-agents input:checked').forEach(box => box.click()); document.getElementById('use-team').click(); }`);
+  checks.push('several-agents-picker-labelled-and-ordered');
   return checks;
 }

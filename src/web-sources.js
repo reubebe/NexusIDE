@@ -95,7 +95,7 @@ async function resolveAddresses(resolve, hostname, signal) {
   } finally { if (abort) signal.removeEventListener('abort', abort); }
 }
 
-async function request(url, { signal, maxBytes = 1000000 }, { resolve, get }) {
+async function request(url, { signal, maxBytes = 1000000, accept = 'text/html,text/plain', headers: extra = {} }, { resolve, get }) {
   const addresses = await resolveAddresses(resolve, url.hostname, signal);
   signal.throwIfAborted();
   if (!addresses.length || addresses.some(a => !publicAddress(a.address) || a.family !== isIP(a.address))) {
@@ -120,7 +120,7 @@ async function request(url, { signal, maxBytes = 1000000 }, { resolve, get }) {
       // the socket lookup returns only the selected, already checked address.
       req = get(url, {
         signal, agent: false, family: selected.family, autoSelectFamily: false, maxHeaderSize: 16384,
-        headers: { 'user-agent': 'NexusIDE-WebSources/1.0', accept: 'text/html,text/plain', 'accept-encoding': 'identity' },
+        headers: { ...extra, 'user-agent': 'NexusIDE-WebSources/1.0', accept, 'accept-encoding': 'identity' },
         lookup: (hostname, options, done) => {
           if (hostname !== url.hostname) return done(new Error('Unexpected source hostname.'));
           done(null, options?.all ? [selected] : selected.address, selected.family);
@@ -166,6 +166,47 @@ function extractedText(html) {
 }
 export function sourceText(html) { return extractedText(html).slice(0, MAX_TEXT); }
 
+const entity = value => value.replace(/&(?:nbsp|amp|lt|gt|quot|#39|apos);/g, v => ({ '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'" }[v]));
+// Display metadata is plain text: markup is removed, control characters are
+// dropped and the value is bounded. The UI still renders it with textContent.
+export function plainLabel(value, max = 300) {
+  if (typeof value !== 'string') return null;
+  const text = entity(value.replace(/<[^>]*>/g, ' ')).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, max) : null;
+}
+export function pageMetadata(html, url) {
+  const head = html.slice(0, 200000), lower = head.toLowerCase();
+  const start = lower.indexOf('<title'), open = start < 0 ? -1 : lower.indexOf('>', start), end = open < 0 ? -1 : lower.indexOf('</title', open);
+  const title = end > open ? plainLabel(head.slice(open + 1, end)) : null;
+  let siteName = null;
+  for (const match of head.matchAll(/<meta\b[^>]{0,2000}>/gi)) {
+    const tag = match[0];
+    if (!/(?:property|name)\s*=\s*["']og:site_name["']/i.test(tag)) continue;
+    siteName = plainLabel(tag.match(/content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i)?.slice(1).find(Boolean) || '', 120);
+    break;
+  }
+  return { title, publisher: siteName || new URL(url).hostname.replace(/^www\./, '') };
+}
+
+/** Bounded public JSON request for official metadata APIs. Uses the same DNS,
+ * address, redirect and size checks as page acquisition; no robots lookup. */
+export function createPublicJsonRequester({ resolve = lookup, get = https.get } = {}) {
+  return async function requestJson(url, { signal, maxBytes = 65536, headers = {} } = {}) {
+    if (!(url instanceof URL) || url.protocol !== 'https:' || url.username || url.password || url.port && url.port !== '443') throw new Error('Metadata requests require a fixed public HTTPS endpoint.');
+    // Callers pass only fixed, provider-specific headers (for example a search
+    // subscription token bound to that provider's own endpoint).
+    if (Object.keys(headers).some(k => !/^x-[a-z-]{1,40}$/.test(k))) throw new Error('Unsupported metadata request header.');
+    const combined = AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]);
+    const response = await request(url, { signal: combined, maxBytes, accept: 'application/json', headers }, { resolve, get });
+    if ([301, 302, 303, 307, 308].includes(response.status)) throw new Error('Metadata endpoint redirected; not followed.');
+    if (response.status !== 200) return { status: response.status, data: null };
+    if (!/^application\/json(?:;|$)/i.test(response.headers['content-type'] || '') || (response.headers['content-encoding'] && response.headers['content-encoding'].toLowerCase() !== 'identity')) throw new Error('Metadata endpoint did not return uncompressed JSON.');
+    let data;
+    try { data = JSON.parse(response.body.toString('utf8')); } catch { throw new Error('Metadata endpoint returned invalid JSON.'); }
+    return { status: 200, data, sha256: createHash('sha256').update(response.body).digest('hex') };
+  };
+}
+
 const writes = new Map(), activeRoots = new Set(), activeHosts = new Set();
 async function saveReceipt(root, receipt) {
   root = await realpath(root);
@@ -204,9 +245,10 @@ export function createWebSourceAcquirer({ resolve = lookup, get = https.get } = 
       throw new Error('Source did not return an allowed uncompressed text document.');
     }
     combined.throwIfAborted();
-    const extracted = extractedText(response.body.toString('utf8'));
+    const html = response.body.toString('utf8'), extracted = extractedText(html);
     const receipt = {
       version: 1, id: randomUUID(), url: url.href, finalUrl: url.href, retrieved: new Date().toISOString(), rights,
+      ...pageMetadata(html, url.href),
       sourceSha256: createHash('sha256').update(response.body).digest('hex'), text: extracted.slice(0, MAX_TEXT),
       method: 'GET', robots: robots.status === 404 ? 'not-present' : 'allowed',
       extraction: 'static text; scripts and markup stripped', truncated: extracted.length > MAX_TEXT,

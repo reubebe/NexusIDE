@@ -17,6 +17,8 @@ test('bundled visual guide and About assets work without exposing workspace file
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /^text\/html/);
     assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
+    // Only the two click-to-load video players may be framed; nothing else.
+    assert.match(response.headers.get('content-security-policy'), /frame-src https:\/\/www\.youtube-nocookie\.com https:\/\/player\.vimeo\.com;/);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     pages.set(route, await response.text());
   }

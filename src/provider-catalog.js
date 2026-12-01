@@ -21,7 +21,7 @@ const catalog = [
 ].map(([id, label, keyEnv, baseUrl]) => ({ id, label, keyEnv, baseUrl, mode: 'api', kind: id === 'anthropic' ? 'anthropic' : id === 'codex' ? 'responses' : 'compatible',
   ...(id === 'meta' ? { note: 'Pay-as-you-go Model API. META_API_KEY belongs to Muse Code; a Muse subscription credential is not used by this connection.' } : {}),
   ...(id === 'qwen' ? { modelsUrl: 'https://dashscope-intl.aliyuncs.com/api/v1/models' } : {}),
-  ...(id.startsWith('qwen') ? { note: 'For accounts requiring a workspace-specific endpoint, use Advanced connections. Streaming-only models are not supported by the current agent runtime.' } : {}) }));
+  ...(id.startsWith('qwen') ? { note: 'For accounts requiring a workspace-specific endpoint, use Advanced connections. Streaming-only models are unverified; a compatible profile can opt in with stream: true.' } : {}) }));
 
 const ollama = { id: 'ollama', providerId: 'ollama', label: 'Ollama', kind: 'compatible', baseUrl: 'http://127.0.0.1:11434/v1', local: true, credential: 'not-required', service: 'unknown' };
 const modelIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/;
@@ -35,6 +35,20 @@ function preset(id) {
   if (!found) throw new Error('Unknown provider.');
   const account = match[2] ? Number(match[2]) : 1;
   return { ...found, id, providerId: found.id, account, label: `${found.label} · Account ${account}`, keyEnv: found.keyEnv + (account === 1 ? '' : account) };
+}
+
+/**
+ * A provider-owned key (for example OPENAI_API_KEY or ANTHROPIC_API_KEY2) may
+ * only be sent to that provider's documented endpoint origins. Custom variable
+ * names and vault secrets are user-scoped and are not constrained here.
+ */
+export function credentialEndpointAllowed(keyEnv, endpoint) {
+  if (typeof keyEnv !== 'string') return true;
+  const owners = catalog.filter(p => keyEnv === p.keyEnv || new RegExp(`^${p.keyEnv}(?:[2-9]|[1-9][0-9])$`).test(keyEnv));
+  if (!owners.length) return true;
+  let origin;
+  try { origin = new URL(endpoint).origin; } catch { return false; }
+  return owners.some(p => new URL(p.baseUrl).origin === origin);
 }
 
 export function credentialStatus(value) {

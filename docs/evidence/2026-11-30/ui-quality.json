@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "at": "2026-12-01T03:47:00.984Z",
+  "verified": true,
+  "themes": [
+    "midnight",
+    "nordic",
+    "graphite",
+    "ocean",
+    "forest",
+    "paper",
+    "aurora",
+    "contrast"
+  ],
+  "widths": [
+    360,
+    390,
+    768,
+    1024,
+    1280
+  ],
+  "views": [
+    "home",
+    "chat",
+    "files",
+    "code-map",
+    "terminal",
+    "agents",
+    "workspace",
+    "board",
+    "history",
+    "memory",
+    "sessions",
+    "foundry",
+    "studio",
+    "visualizations",
+    "settings",
+    "appearance",
+    "about"
+  ],
+  "layoutChecks": 680,
+  "failures": 0,
+  "contrastSamples": 15088,
+  "accessibilityFlows": [
+    "palette-keyboard-dismissal-and-focus-return",
+    "palette-filter-selection-and-destination-focus",
+    "approval-arrivals-preserve-focus-and-pending-decisions-submit-once",
+    "real-runtime-approval-decline-status-and-side-effects",
+    "real-runtime-approval-approve-status-and-side-effects",
+    "real-runtime-approval-cancel-status-and-side-effects",
+    "chat-keyboard-send-newline-and-reply-controls",
+    "chat-evidence-find-sources-graph-and-review-by-keyboard",
+    "empty-profile-and-code-map-states-explain-setup",
+    "keychain-panel-labelled-and-masked",
+    "several-agents-picker-labelled-and-ordered"
+  ],
+  "themePersistence": true,
+  "systemThemeChanges": true,
+  "keyboardFocus": {
+    "tab": "chat",
+    "outline": "solid",
+    "width": 2
+  },
+  "browserErrors": 0,
+  "limitations": [
+    "Rendered checks cover the synthetic empty/default states and a synthetic chart.",
+    "Accessible names use labels/ARIA/text; this is not a full accessibility-tree or VoiceOver audit.",
+    "Contrast samples cover visible text controls on solid computed backgrounds; images and gradients need manual review.",
+    "Screenshots do not establish model accuracy or external service behavior."
+  ]
+}

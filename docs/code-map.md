@@ -17,15 +17,23 @@ are forwarded. Required granted tools are `list_projects`, `search_graph`,
 
 ## Use
 
-1. Review the displayed executable and source scope, check **Allow**, and select
-   **Load indexes**. Opening the tab itself only reads configuration.
-2. Select an index rooted inside the approved source scope and search for a
+1. If the project is not set up, select **Set up Code map…**, check an
+   existing executable (its size and SHA-256 are shown; it is not run), choose
+   the folder to index and approve. NexusIDE writes the `codegraph` connection
+   for this project only.
+2. Review the displayed executable, its SHA-256 and the source scope, check
+   **Allow**, select **Build index** when there is no index or the code has
+   changed a lot, then select **Load indexes**. Opening the tab itself only
+   reads configuration.
+3. Select an index rooted inside the approved source scope and search for a
    function or symbol. At most 20 matches are returned.
-3. Select a match. The three columns show callers, the selected function, and
+4. Select a match. The three columns show callers, the selected function, and
    callees. Each direction is limited to 20 direct relationships; tests are
    included, and omitted results are reported.
-4. Open source to confirm a relationship. Inferred edges show the backend's
+5. Open source to confirm a relationship. Inferred edges show the backend's
    strategy and confidence, which are signals rather than guarantees.
+6. Optionally, **Explain with a model**: preview the exact message, then send
+   it to the chosen profile. Citations are checked against the excerpt sent.
 
 The displayed index date and coverage status are best-effort backend metadata.
 An empty result does not establish that a function is unused or untested.
@@ -37,15 +45,27 @@ connection resets consent. Changing configuration invalidates its approval.
 
 This is a direct user-operated view. The checkbox and query buttons authorize
 the displayed process and narrowly defined read queries, independently of an
-agent task. No model is called and no generic MCP method or arbitrary query
-arguments are accepted by the endpoint. The backend may refresh its own local
-cache when connected. Index creation/deletion, arbitrary graph queries, and
-source edits are never issued by this view.
+agent task. No generic MCP method or arbitrary query arguments are accepted by
+the endpoint. The backend may refresh its own local cache when connected.
+Deletion, arbitrary graph queries and source edits are never issued by this
+view. Indexing happens only when you select **Build index**: it runs the
+executable's one-shot `cli index_repository` command for the approved folder
+(fast mode, 15-minute limit, cancellable) after closing any open query session.
+
+A model is called only from **Explain with a model**, only after you approve a
+preview of the exact message and destination, and only with that message: the
+send is refused if its digest no longer matches. The message holds the
+function's current lines (at most 160) and direct relationships, after
+configured secrets are redacted. Answers are stored with their message hash in
+`.nexus/code-explanations` and labelled as the model's interpretation.
 
 Requests use the same authenticated dashboard API and source-path restrictions
-as the file editor. The connection approval is bound to its configuration hash.
-Queries hold the workspace lease, have a 30-second timeout, close their MCP
-connection on completion, and limit returned metadata. Another writer may need
+as the file editor. The connection approval is bound to a hash of the
+configuration and of the executable's contents, so a replaced binary needs a
+new approval. Queries hold the workspace lease, have a 30-second timeout and
+limit returned metadata. Starting the backend takes several seconds, so the
+dashboard keeps one session per project for that exact approval and closes it
+after 90 idle seconds, after any error, before indexing and on shutdown. Another writer may need
 to finish before a query can run. An MCP process is still a trusted local
 executable, not an operating-system sandbox.
 

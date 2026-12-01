@@ -4,27 +4,30 @@ import { readState, writeState, safeName } from './state.js';
 import { createProvider, validateProviderOptions } from './providers.js';
 import { getSecret } from './vault.js';
 import { validateEmbedding } from './embedding-config.js';
+import { credentialEndpointAllowed } from './provider-catalog.js';
+import { validateWebSearchConfig } from './web-search.js';
 
 export const defaultConfig = { version: 1, providers: {}, routes: {}, limits: { maxSteps: 20, maxContextChars: 160000 }, mcp: {} };
 export async function loadConfig(root) { return validateConfig(await readState(root, 'config', 'project.json', structuredClone(defaultConfig))); }
 export function validateConfig(config) {
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!object(config) || config.version !== 1 || !object(config.providers) || !object(config.routes) || !object(config.mcp)) throw new Error('Invalid project configuration.');
-  if (Object.keys(config).some(k => !['version', 'providers', 'routes', 'limits', 'mcp', 'applications', 'embeddings'].includes(k))) throw new Error('Unknown configuration field.');
+  if (Object.keys(config).some(k => !['version', 'providers', 'routes', 'limits', 'mcp', 'applications', 'embeddings', 'webSearch'].includes(k))) throw new Error('Unknown configuration field.');
   if (config.embeddings !== undefined) validateEmbedding(config.embeddings);
+  if (config.webSearch !== undefined) validateWebSearchConfig(config.webSearch);
   for (const name of Object.keys(config.routes)) { safeName(name); if (typeof config.routes[name] !== 'string' || !Object.hasOwn(config.providers, config.routes[name])) throw new Error('Route must name a configured provider.'); }
   if (config.limits && (!Number.isInteger(config.limits.maxSteps) || config.limits.maxSteps < 1 || config.limits.maxSteps > 100 || !Number.isInteger(config.limits.maxContextChars) || config.limits.maxContextChars < 1000 || config.limits.maxContextChars > 2000000)) throw new Error('Invalid run limits.');
   validateBudget(config.limits);
   for (const [name, p] of Object.entries(config.providers)) {
     safeName(name);
     if (!object(p) || !['anthropic', 'compatible', 'responses', 'demo', 'claude-subscription'].includes(p.kind) || typeof p.model !== 'string' || !p.model.trim()) throw new Error(`Invalid provider ${name}`);
-    if (Object.keys(p).some(k => !['kind', 'model', 'baseUrl', 'keyEnv', 'keySecret', 'inputCostPerMillion', 'outputCostPerMillion', 'timeoutMs', 'maxOutputTokens', 'tokenLimitField', 'vision', 'label', 'disabled', 'accountId', 'accountBinding'].includes(k))) throw new Error('Provider configuration contains unsupported fields. Store keys in environment variables or the vault.');
+    if (Object.keys(p).some(k => !['kind', 'model', 'baseUrl', 'keyEnv', 'keySecret', 'inputCostPerMillion', 'outputCostPerMillion', 'timeoutMs', 'maxOutputTokens', 'tokenLimitField', 'vision', 'stream', 'label', 'disabled', 'accountId', 'accountBinding'].includes(k))) throw new Error('Provider configuration contains unsupported fields. Store keys in environment variables or the vault.');
     if (p.kind === 'claude-subscription') {
       if (!/^[a-f0-9-]{36}$/.test(p.accountId || '') || !/^[a-f0-9]{64}$/.test(p.accountBinding || '') || Object.keys(p).some(k => !['kind', 'model', 'accountId', 'accountBinding', 'timeoutMs', 'label', 'disabled'].includes(k))) throw new Error('Invalid subscription profile. Reconnect the official CLI account.');
     } else if (p.accountId !== undefined || p.accountBinding !== undefined) throw new Error('Only subscription profiles can bind CLI accounts.');
     if (p.label !== undefined && (typeof p.label !== 'string' || !p.label.trim() || p.label.length > 120)) throw new Error('Invalid profile label.');
     if (p.disabled !== undefined && typeof p.disabled !== 'boolean') throw new Error('Invalid profile enabled state.');
-    validateProviderOptions(Object.fromEntries(['timeoutMs', 'maxOutputTokens', 'tokenLimitField', 'vision'].filter(k => p[k] !== undefined).map(k => [k, p[k]])));
+    validateProviderOptions(Object.fromEntries(['timeoutMs', 'maxOutputTokens', 'tokenLimitField', 'vision', 'stream'].filter(k => p[k] !== undefined).map(k => [k, p[k]])));
     if (p.baseUrl !== undefined) {
       if (typeof p.baseUrl !== 'string') throw new Error('Provider baseUrl must be a URL.');
       const url = new URL(p.baseUrl);
@@ -64,13 +67,21 @@ export async function routeProvider(root, agent, { demo = false, providerName, e
   if (demo) return createProvider({ NEXUS_PROVIDER: 'demo' });
   const config = await loadConfig(root);
   const selected = providerName || agent.provider || (Object.hasOwn(config.routes, agent.name) ? config.routes[agent.name] : undefined) || config.routes.default;
-  if (!selected) return createProvider(env);
+  if (!selected) {
+    // No saved route: only the command line's environment variables can supply a model.
+    // Say what to do in the app, not just which variable is missing.
+    if (!env.NEXUS_MODEL && (env.NEXUS_PROVIDER || 'compatible') !== 'demo') throw new Error(`No model is set for the ${agent.name} agent. In Connections, choose a model and set "Use for" to the workspace default or to ${agent.name}, or pick a model profile in the conversation. From the command line, set NEXUS_MODEL and NEXUS_BASE_URL, or use --demo.`);
+    return createProvider(env);
+  }
   const p = Object.hasOwn(config.providers, selected) ? config.providers[selected] : undefined;
   if (!p) throw new Error(`Unknown provider profile: ${selected}`);
   if (p.disabled === true) throw new Error('The selected provider profile is disabled. Choose another route explicitly.');
   if (p.kind === 'claude-subscription') { const provider = subscriptionProvider(p, { home: accountHome }); provider.profile = selected; return provider; }
+  const endpoint = p.baseUrl || (p.kind === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1');
+  // Checked before the key is read, so a mismatched profile never transmits it.
+  if (p.keyEnv && !credentialEndpointAllowed(p.keyEnv, endpoint)) throw new Error(`Refusing to send ${p.keyEnv} to ${new URL(endpoint).origin}. That key belongs to a different provider endpoint; use a separate variable or vault secret for this endpoint.`);
   if (p.keyEnv && !env[p.keyEnv]) throw new Error(`Provider credential is unavailable: ${p.keyEnv}`);
-  const provider = createProvider({ NEXUS_PROVIDER: p.kind, NEXUS_MODEL: p.model, NEXUS_BASE_URL: p.baseUrl, NEXUS_API_KEY: p.keySecret ? await getSecret(root, p.keySecret, env.NEXUS_VAULT_PASSWORD) : p.keyEnv ? env[p.keyEnv] : undefined }, Object.fromEntries(['timeoutMs', 'maxOutputTokens', 'tokenLimitField', 'vision'].filter(k => p[k] !== undefined).map(k => [k, p[k]])));
+  const provider = createProvider({ NEXUS_PROVIDER: p.kind, NEXUS_MODEL: p.model, NEXUS_BASE_URL: p.baseUrl, NEXUS_API_KEY: p.keySecret ? await getSecret(root, p.keySecret, env.NEXUS_VAULT_PASSWORD) : p.keyEnv ? env[p.keyEnv] : undefined }, Object.fromEntries(['timeoutMs', 'maxOutputTokens', 'tokenLimitField', 'vision', 'stream'].filter(k => p[k] !== undefined).map(k => [k, p[k]])));
   provider.profile = selected;
   provider.rates = { input: p.inputCostPerMillion, output: p.outputCostPerMillion };
   return provider;

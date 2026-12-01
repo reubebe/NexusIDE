@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { startServer } from './server.js';
+import { keychain } from './keychain.js';
 import { commandEnvironment } from './process.js';
 import { desktopBinary, desktopAppBinary } from '../scripts/build-desktop.js';
 
@@ -22,7 +24,8 @@ export async function launchDesktop(root, { onReady = () => {} } = {}) {
     try { await access(executable, constants.X_OK); }
     catch { throw new Error('Build the desktop host first: npm run desktop:build'); }
   }
-  const app = await startServer({ root, port: 0 });
+  await keychain.hydrate().catch(() => {});
+  const app = await startServer({ root, port: 0, preferencesHome: os.homedir() });
   let child;
   const stop = () => child?.kill('SIGTERM');
   try {

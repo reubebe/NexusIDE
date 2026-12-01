@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { codeMapStatus, queryCodeMap, graphRows } from '../src/code-map.js';
+import { closeAllCodeMapSessions, codeMapStatus, queryCodeMap, graphRows } from '../src/code-map.js';
 import { saveConfig, defaultConfig } from '../src/config.js';
 import { startServer } from '../src/server.js';
 import { connectMcp } from '../src/mcp.js';
@@ -13,6 +13,8 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, 'src'));
   await writeFile(path.join(root, 'src/math.js'), 'export function add(a, b) { return a + b; }');
+  // A stand-in executable: queries are served by the injected connection below.
+  await writeFile(path.join(root, 'codebase-memory-mcp'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const config = { ...structuredClone(defaultConfig), mcp: { codegraph: { command: '/usr/bin/env', args: [`CBM_ALLOWED_ROOT=${root}/src`, `CBM_CACHE_DIR=${root}/.nexus/graph`, `${root}/codebase-memory-mcp`, '--ui=false'], tools: ['list_projects', 'search_graph', 'trace_path', 'check_index_coverage'] } } };
   await saveConfig(root, config);
   const status = await codeMapStatus(root), calls = []; let connections = 0, closed = 0;
@@ -116,4 +118,65 @@ test('reviewed graph backend discovers and traces synthetic source', { skip: !pr
   const map = await queryCodeMap(f.root, { operation: 'neighbors', symbol: selected.qualifiedName, project: 'nexus-map-fixture', digest: status.digest, approved: true });
   assert.ok(map.callers.some(s => s.name === 'nexusMapDouble'));
   assert.equal(map.selected.path, 'src/math.js');
+});
+
+test('relationship source links use the same containment checks as search results', async t => {
+  const f = await fixture(t);
+  const group = f.responses.trace_path.callers.groups[0];
+  group.file = 'math.js';
+  const result = await queryCodeMap(f.root, { ...f.input('neighbors'), symbol: 'demo.math.add' }, { connect: f.connect });
+  assert.equal(result.callers[0].path, 'src/math.js');
+  assert.equal(result.callees[0].path, 'src/math.js');
+  assert.equal(Object.hasOwn(result.callers[0], 'file'), false);
+  group.file = '../.nexus/config/project.json';
+  const denied = await queryCodeMap(f.root, { ...f.input('neighbors'), symbol: 'demo.math.add' }, { connect: f.connect });
+  assert.equal(denied.callers[0].path, null);
+  assert.equal(denied.callees[0].path, null);
+});
+
+test('NC-19: relationship rows are labelled matched, inferred or unrated, never proven', async () => {
+  const { edgeClass, graphRows } = await import('../src/code-map.js');
+  assert.deepEqual([edgeClass(0.95), edgeClass(0.4), edgeClass(null), edgeClass(undefined)], ['matched', 'inferred', 'unrated', 'unrated']);
+  const rows = graphRows({ cols: ['name', 'lines', 'confidence', 'strategy'], groups: [{ qn_prefix: 'src.a', file: 'src/a.js', rows: [['run', '10', 0.5, 'name_match'], ['load', '20', null, '']] }] });
+  assert.deepEqual(rows.map(row => row.evidenceClass), ['inferred', 'unrated']);
+});
+
+test('code map approval is bound to the executable content, not just its path', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.root, 'codebase-memory-mcp'), '#!/bin/sh\necho replaced\nexit 0\n', { mode: 0o755 });
+  const after = await codeMapStatus(f.root);
+  assert.equal(after.available, true);
+  assert.notEqual(after.digest, f.status.digest);
+  assert.match(after.executableSha256, /^[a-f0-9]{64}$/);
+  assert.equal(after.cacheLocation, 'project', 'an index folder inside the project is reported, so the UI can suggest the shared folder');
+  await assert.rejects(queryCodeMap(f.root, f.input('projects'), { connect: f.connect }), /changed/);
+  await rm(path.join(f.root, 'codebase-memory-mcp'));
+  const missing = await codeMapStatus(f.root);
+  assert.equal(missing.available, false);
+  assert.match(missing.reason, /missing or unreadable/);
+});
+
+test('with reuse, one approved session serves several queries and closes on idle, errors and digest changes', async t => {
+  const f = await fixture(t);
+  t.after(() => closeAllCodeMapSessions());
+  const reuse = { connect: f.connect, reuse: true, idleMs: 200 };
+  await queryCodeMap(f.root, f.input('projects'), reuse);
+  await queryCodeMap(f.root, { ...f.input('search'), query: 'add' }, reuse);
+  await queryCodeMap(f.root, { ...f.input('neighbors'), symbol: 'demo.math.add' }, reuse);
+  assert.deepEqual(f.counts(), { connections: 1, closed: 0 });
+  // An error closes the session so the next query starts clean.
+  await assert.rejects(queryCodeMap(f.root, { ...f.input('search'), project: 'outside', query: 'x' }, reuse), /scope/);
+  assert.deepEqual(f.counts(), { connections: 1, closed: 1 });
+  await queryCodeMap(f.root, f.input('projects'), reuse);
+  assert.deepEqual(f.counts(), { connections: 2, closed: 1 });
+  // Idle sessions close by themselves.
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.deepEqual(f.counts(), { connections: 2, closed: 2 });
+  // A replaced executable means a new digest: the old approval cannot reuse anything.
+  await queryCodeMap(f.root, f.input('projects'), reuse);
+  await writeFile(path.join(f.root, 'codebase-memory-mcp'), '#!/bin/sh\necho changed\n', { mode: 0o755 });
+  await assert.rejects(queryCodeMap(f.root, f.input('projects'), reuse), /changed/);
+  const fresh = await codeMapStatus(f.root);
+  await queryCodeMap(f.root, { ...f.input('projects'), digest: fresh.digest }, reuse);
+  assert.deepEqual(f.counts(), { connections: 4, closed: 3 });
 });

@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 1,
+  "at": "2026-11-15T14:36:37.286Z",
+  "suite": "real-gemini-agent-quality",
+  "model": "gemini-2.5-flash",
+  "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "syntheticWorkspace": true,
+  "realModel": true,
+  "verified": false,
+  "cases": [
+    {
+      "name": "code-understanding-and-project-retrieval",
+      "status": "failed",
+      "started": "2026-11-15T14:36:37.289Z",
+      "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+      "durationMs": 283,
+      "runs": [
+        {
+          "id": "429d073a-1c9f-4f0f-990b-355ef1400eaa",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "bug-repair-test-and-review-handoff",
+      "status": "failed",
+      "started": "2026-11-15T14:36:37.577Z",
+      "before": "TAP version 13\n# Subtest: []\nok 1 - []\n  ---\n  duration_ms: 0.410792\n  type: 'test'\n  ...\n# Subtest: [{\"price\":7,\"quantity\":3}]\nnot ok 2 - [{\"price\":7,\"quantity\":3}]\n  ---\n  duration_ms: 0.383833\n  type: 'test'\n  location: '/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:283'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    7 !== 21\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 21\n  actual: 7\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:315)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n# Subtest: [{\"price\":7,\"quantity\":3},{\"price\":2,\"quantity\":4}]\nnot ok 3 - [{\"price\":7,\"quantity\":3},{\"price\":2,\"quantity\":4}]\n  ---\n  duration_ms: 0.135084\n  type: 'test'\n  location: '/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:283'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    9 !== 29\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 29\n  actual: 9\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:315)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: [{\"price\":0.1,\"quantity\":3}]\nnot ok 4 - [{\"price\":0.1,\"quantity\":3}]\n  ---\n  duration_ms: 0.073375\n  type: 'test'\n  location: '/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:283'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    0.1 !== 0.3\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 0.3\n  actual: 0.1\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:315)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: [{\"price\":10,\"quantity\":0}]\nnot ok 5 - [{\"price\":10,\"quantity\":0}]\n  ---\n  duration_ms: 0.055542\n  type: 'test'\n  location: '/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:283'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    10 !== 0\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 0\n  actual: 10\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/private/var/folders/_w/lvbbkdl91_qcg_nwjvh8x5br0000gn/T/nexus-agent-quality-zw3M5n/repair/acceptance.cjs:1:315)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n1..5\n# tests 5\n# suites 0\n# pass 1\n# fail 4\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 42.520208\n",
+      "approvals": [
+        {
+          "type": "workflow",
+          "allowed": true
+        }
+      ],
+      "error": "Workflow stopped after a failed or declined step. See workflow status.",
+      "durationMs": 289,
+      "runs": [
+        {
+          "id": "852096d0-e2c3-47b5-95db-ebefea446116",
+          "agent": "coder",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "small-feature-implementation",
+      "status": "failed",
+      "started": "2026-11-15T14:36:37.869Z",
+      "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+      "durationMs": 172,
+      "runs": [
+        {
+          "id": "8acde0f9-1795-49c3-9aee-0d57df1a3450",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "generated-tests-detect-independent-mutants",
+      "status": "failed",
+      "started": "2026-11-15T14:36:38.053Z",
+      "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+      "durationMs": 179,
+      "runs": [
+        {
+          "id": "4bafadb2-dafc-463d-91ba-ef90515f8d28",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "code-review-detects-seeded-defect",
+      "status": "failed",
+      "started": "2026-11-15T14:36:38.235Z",
+      "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+      "durationMs": 184,
+      "runs": [
+        {
+          "id": "0080c252-ac07-43a0-b524-00d9753a5241",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "declined-approval-preserves-files-and-failure-status",
+      "status": "failed",
+      "started": "2026-11-15T14:36:38.423Z",
+      "error": "The expression evaluated to a falsy value:\n\n  assert.ok(approvals > 0)\n",
+      "durationMs": 154,
+      "runs": [
+        {
+          "id": "180640ba-bb4d-4b5f-9499-f3cb7b39d072",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "failure-recovery-without-tool-replay",
+      "status": "failed",
+      "started": "2026-11-15T14:36:38.581Z",
+      "error": "Expected values to be strictly equal:\n\n0 !== 1\n",
+      "durationMs": 133,
+      "runs": [
+        {
+          "id": "10ab1fc8-9da9-4da2-a8a3-3c03527cec27",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "failed",
+          "error": "Provider returned HTTP 404 (model_not_found). Check your model, endpoint, credentials, and quota.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    },
+    {
+      "name": "cancel-real-provider-request",
+      "status": "passed",
+      "started": "2026-11-15T14:36:38.718Z",
+      "acceptance": "In-flight provider inference cancelled; cancelled status persisted; no tools executed or locks retained.",
+      "durationMs": 71,
+      "runs": [
+        {
+          "id": "bf1fd0b7-1c37-4fb2-88eb-b1f560b439dd",
+          "agent": "reader",
+          "model": "gemini-2.5-flash",
+          "status": "cancelled",
+          "error": "Provider request cancelled.",
+          "execution": {
+            "attempted": 0,
+            "completed": 0,
+            "failed": 0,
+            "denied": 0,
+            "unresolved": 0
+          },
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "reported": false,
+            "estimatedCost": null
+          },
+          "requests": 1,
+          "tools": [],
+          "toolErrors": [],
+          "answer": ""
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "harnessSha256": "7359508508fcd02e36a3e3f538dbd7d963f625428e8eba8b3f5f04b9c2325d24",
+  "maxOutputTokens": 8192,
+  "externalTransfer": "Synthetic fixture prompts, source, tool results and model continuations to the official Gemini API; explicitly opted in.",
+  "selection": "all",
+  "finished": "2026-11-15T14:36:38.792Z",
+  "summary": {
+    "passed": 1,
+    "failed": 7,
+    "requests": 8
+  }
+}

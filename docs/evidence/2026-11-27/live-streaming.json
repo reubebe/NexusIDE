@@ -1,0 +1,62 @@
+{
+  "check": "live-streaming",
+  "at": "2026-11-27T18:30:43.322Z",
+  "node": "v22.18.0",
+  "endpoint": "http://127.0.0.1:11434",
+  "server": "Ollama 0.40.1",
+  "model": "qwen3:8b",
+  "modelDigest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+  "external": "none",
+  "runs": [
+    {
+      "name": "complete reply",
+      "status": "completed",
+      "firstDeltaMs": 3407,
+      "totalMs": 4631,
+      "deltaEvents": 13,
+      "streamedChars": 234,
+      "finalChars": 234,
+      "streamedMatchesFinal": true,
+      "usage": {
+        "input": 611,
+        "output": 178,
+        "reported": true,
+        "estimatedCost": null
+      },
+      "tools": {
+        "attempted": 0,
+        "completed": 0,
+        "failed": 0,
+        "denied": 0,
+        "unresolved": 0
+      }
+    },
+    {
+      "name": "stop after first streamed text",
+      "status": "cancelled",
+      "firstDeltaMs": 11655,
+      "totalMs": 11685,
+      "deltaEvents": 2,
+      "streamedChars": 24,
+      "finalChars": 0,
+      "streamedMatchesFinal": false,
+      "cancelToSettledMs": 30,
+      "partialChars": 24,
+      "partialMatchesStream": true,
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "reported": false,
+        "estimatedCost": null
+      },
+      "tools": {
+        "attempted": 0,
+        "completed": 0,
+        "failed": 0,
+        "denied": 0,
+        "unresolved": 0
+      }
+    }
+  ],
+  "verified": true
+}

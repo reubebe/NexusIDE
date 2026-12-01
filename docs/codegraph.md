@@ -19,6 +19,28 @@ npm start -- run codebase-navigator "Explain how agent permissions are enforced.
 
 Review the connection and each query approval. Native file tools let the agent verify graph claims against the source. Graph results cover the indexed scope only; a missing result is not proof that a function is unused.
 
+## Set up another project from the dashboard
+
+Open **Code map** in any project and select **Set up Code map…**. Point it at
+this reviewed executable (or another reviewed copy): NexusIDE shows its size
+and SHA-256 without running it, writes the `codegraph` connection for the
+chosen folder and remembers the path in `~/.nexus/connections` so other
+projects can offer it. Each project still needs its own approval. **Build
+index** then runs the indexing command below for you.
+
+All codebase-memory-mcp processes on an account share one coordination daemon,
+and it admits one cache folder at a time. Setup from the dashboard therefore
+uses the tool's shared folder (`~/.cache/codebase-memory-mcp`, or
+`CBM_CACHE_DIR` when you set it), so projects, windows and other
+codebase-memory-mcp clients never compete for it. Index names include a short
+fingerprint of the project path, and each project only ever lists indexes
+rooted inside itself. **Remove this project's index** deletes only those.
+
+A project set up earlier with its own `.nexus/codegraph-cache` (as this
+repository was) still works, but can conflict with other projects open at the
+same time. Code map says so; select **Change setup…** and build the index again
+to move it to the shared folder.
+
 ## Refresh the local index
 
 After source changes, run this explicit indexing command from the NexusIDE source directory:
@@ -42,3 +64,5 @@ node scripts/verify-codegraph.js "$PWD/.nexus/integration-review/codebase-memory
 The verifier uses a temporary synthetic source folder and separate cache. It checks the MCP handshake, explicit tool allowlist, indexing, function discovery, caller tracing and refusal to index outside the allowed root. It records `.nexus/verification/codegraph.json` and removes its synthetic files on success. Close active graph sessions before running it because its cache differs from the normal project cache.
 
 The supplied binary is macOS arm64. Other machines need their own reviewed platform release and absolute paths in the MCP configuration. The upstream installer was not run, so it did not add hooks or alter other editors. `CBM_ALLOWED_ROOT` restricts indexing; it is not an operating-system sandbox for this host process.
+
+Search results and caller/callee cards use the same contained, protected-path-checked source links. Index paths that fail those checks are shown without a source button. These checks validate link containment, not source freshness or the correctness of inferred edges.
