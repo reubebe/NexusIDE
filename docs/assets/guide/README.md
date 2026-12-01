@@ -46,3 +46,5 @@ not a prerequisite to read the guide. Keep images and their relative
 paths together when sharing the Markdown. Ordinary images are PNG; diagrams stay
 editable SVG. The app's compact HTML tour links to the full Markdown reference;
 a previously built DMG retains the guide that was bundled at build time.
+
+`vscode-chat.png` shows the VS Code chat panel: the extension's own panel HTML, script and styles, with its content policy intact, rendered in headless Chrome with VS Code's Dark Modern colour values. It replays an exchange recorded from `nexus acp --demo`, so the reply is the scripted offline demo and says so.

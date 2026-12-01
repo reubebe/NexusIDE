@@ -8,7 +8,7 @@
 
 Build a team of specialized AI agents for coding and research—with shared project memory, reviewable actions, and one runtime across your terminal, desktop, and editor.
 
-[Illustrated user guide](docs/user-guide.md) · [VS Code / Zed setup](docs/user-guide.md#13-connect-vs-code-and-zed) · [Quick start](#start) · [Architecture](#architecture) · [Project status](#project-status)
+[Illustrated user guide](docs/user-guide.md) · [VS Code, Cursor and Zed setup](docs/user-guide.md#13-connect-vs-code-cursor-and-zed) · [Quick start](#start) · [Architecture](#architecture) · [Project status](#project-status)
 
 > **Development preview:** a working local prototype, not a production-certified release. Agent portability and model support depend on the available adapters; see [compatibility and implementation boundaries](docs/architecture.md).
 
@@ -23,7 +23,7 @@ Build a team of specialized AI agents for coding and research—with shared proj
 - **Choose models by role.** Route agents to configured local or cloud profiles through Anthropic and compatible Chat Completions adapters. [See tested providers.](docs/providers.md)
 - **Keep control of the work.** Review plans, approve sensitive agent actions, and inspect changes in optional Git worktrees before merging.
 - **Keep useful project context.** Reuse scoped, versioned memory and search incrementally indexed code and documents across tasks.
-- **Use your preferred interface.** Work through the CLI, local dashboard, macOS window, VS Code terminal launcher, or Zed ACP bridge.
+- **Use your preferred interface.** Work through the CLI, local dashboard, macOS window, VS Code or Cursor chat panel, or Zed ACP bridge.
 
 Start with a development team—architect → coder → reviewer—or assemble research, trading-research, and movie-planning workflows using the optional packs and explicitly configured integrations. External tools and model services require their own setup.
 

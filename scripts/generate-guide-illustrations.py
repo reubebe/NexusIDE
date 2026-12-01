@@ -142,7 +142,7 @@ grid('integration-boundaries.svg','Connect only what the task needs','Optional c
 ], 'Installing Nexus does not install every model, private knowledge base or external application.')
 
 body=''
-for i,(title,caption) in enumerate([('VS Code','Thin launcher → integrated terminal'),('Zed','Agent Client Protocol or tasks'),('Terminal / desktop','CLI or shared browser dashboard')]):
+for i,(title,caption) in enumerate([('VS Code / Cursor','Chat panel and terminal commands'),('Zed','Agent Client Protocol or tasks'),('Terminal / desktop','CLI or shared browser dashboard')]):
     x=40+i*380
     body+=rect(x,182,360,122)+txt(x+22,224,title,25,INK,700)+lines(x+22,261,caption,32,18)
     body+=arrow(x+180,309,x+180,370)

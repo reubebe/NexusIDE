@@ -26,7 +26,7 @@ under **About → Explore the visual guide**.
 | [1. Installation and projects](#1-install-and-initialize-a-project) | [4. Agents and permissions](#4-run-an-agent) | [10. Troubleshooting](#10-troubleshooting-and-security) |
 | [2. Dashboard and first task](#2-open-the-dashboard) | [5. Teams, plans and worktrees](#5-run-teams-and-review-isolated-changes) | [11. History and usage](#11-read-run-history-and-usage) |
 | [3. Cloud accounts and Ollama](#3-connect-a-model) | [6. Agent and skill imports](#6-import-a-third-party-agent-or-skill) | [12. Files and terminal](#12-edit-files-and-use-the-terminal) |
-| [Visual system map](#the-system-at-a-glance) | [7. Research and hobby integrations](#7-use-research-and-hobby-workflows) | [13. VS Code and Zed](#13-connect-vs-code-and-zed) |
+| [Visual system map](#the-system-at-a-glance) | [7. Research and hobby integrations](#7-use-research-and-hobby-workflows) | [13. VS Code, Cursor and Zed](#13-connect-vs-code-cursor-and-zed) |
 | [Command conventions](#command-conventions) | [8. MCP connections](#8-configure-mcp-tools) | [14. Search and Code map](#14-search-projects-and-use-code-map) |
 | [Platform choices](#11-choose-an-installation-path) | [9. Memory and recall](#9-save-and-inspect-memory) | [15. Backup and recovery](#15-back-up-restore-and-upgrade) |
 | [Small-screen use](#22-use-a-smaller-window) | [16. Harness evaluation](#16-evaluate-harness-improvements-offline) | [17. Worked examples](#17-worked-examples) |
@@ -1492,9 +1492,9 @@ nexus terminal
 Prefer a normal OS terminal for entering credentials. Avoid printing keys into
 retained terminal output or screenshots.
 
-## 13. Connect VS Code and Zed
+## 13. Connect VS Code, Cursor and Zed
 
-![Editor-connection diagram showing the VS Code terminal launcher, Zed ACP or tasks, and terminal or desktop interfaces converging on the same project's Nexus runtime and state.](assets/guide/editor-bridges.svg)
+![Editor-connection diagram showing the VS Code and Cursor chat panel and commands, Zed ACP or tasks, and terminal or desktop interfaces converging on the same project's Nexus runtime and state.](assets/guide/editor-bridges.svg)
 
 ### 13.1 Use any editor's terminal
 
@@ -1517,44 +1517,114 @@ exec /Applications/NexusIDE.app/Contents/Resources/runtime/bin/node /Application
 Save it as `~/.local/bin/nexus` (or any folder on your PATH) and make it executable.
 Keys saved in the Keychain from **Connections** apply to these commands too. You do not need a specialized extension to run CLI agents inside an editor.
 
-### 13.2 VS Code launcher
+### 13.2 VS Code and Cursor
 
-The repository includes a thin extension at `extensions/vscode`:
+The NexusIDE extension adds a chat panel and a few commands to VS Code and
+Cursor. It runs your agents through the NexusIDE app, so the editor uses the same
+agents, model connections, approvals and history as the app, with no settings.
 
-1. Package and install it once: in `extensions/vscode`, run
-   `npx @vscode/vsce package --skip-license --allow-missing-repository` (the extension
-   has no license file or repository field, and these flags let packaging go ahead),
-   then in VS Code or Cursor choose **Extensions › … › Install from VSIX** (or run
-   `code --install-extension nexuside-bridge-0.4.0.vsix`). For development, open the
-   folder and press **F5** instead.
-2. With NexusIDE installed in Applications, no settings are needed: the extension uses
-   the app's bundled Node runtime and command line. For a source checkout, set the
-   absolute paths in user settings:
+![The NexusIDE chat panel in VS Code: an agent picker and New chat button at the top, a question from you, the architect agent's reply, and the message box with a Send button.](assets/guide/vscode-chat.png)
+
+*The chat panel, drawn from the extension's own code in VS Code's Dark Modern
+colours. The reply is an offline demo reply: scripted, with no AI model.*
+
+#### Install the extension (once)
+
+1. Install the NexusIDE app in **Applications** ([section 1.2](#12-install-the-macos-app)).
+2. In the NexusIDE source folder, run:
+
+   ```sh
+   npm run vscode:install
+   ```
+
+   This packages the extension and installs it in VS Code and Cursor, whichever
+   you have. The first run downloads Microsoft's packaging tool, `@vscode/vsce`,
+   through npm.
+3. In any VS Code or Cursor window that was already open, press
+   **Shift+Command+P** (**Ctrl+Shift+P** on Windows and Linux), type
+   `reload window` and press **Enter**.
+
+If the script can't find VS Code or Cursor, it tells you where it saved the
+extension file (`.vsix`). In your editor, open **Extensions**, choose
+**… › Install from VSIX…** and pick that file.
+
+#### Chat with your agents
+
+1. Open your project with **File › Open Folder…**. If the editor asks whether you
+   trust the authors, choose **Yes, I trust the authors**. NexusIDE doesn't run in
+   Restricted Mode.
+2. Click the NexusIDE logo in the activity bar, next to the Explorer and Search
+   icons. You can also press **Shift+Command+P** and choose **NexusIDE: Open Chat**.
+3. Pick an agent at the top of the panel, type your message and press **Enter**.
+   **Shift+Enter** starts a new line.
+4. The reply appears as the agent writes it, and follow-up messages continue the
+   conversation. **Stop** ends a reply early; **New chat** starts over.
+5. When an agent wants to change a file, the panel shows what it wants to do with
+   **Allow once** and **Decline** buttons. Nothing is written until you choose.
+   Agents can't run terminal commands from the chat.
+
+The first message in a folder NexusIDE hasn't seen before sets the folder up, as
+the desktop app does: it adds the starter agents to the folder's `.nexus`
+directory.
+
+#### Connect a model the first time
+
+Each project needs a model. Until it has one, the chat answers with "No model is
+set for the … agent" and a **Start the dashboard to connect a model** button.
+
+1. Click the button. A **NexusIDE** terminal tab opens and prints a link starting
+   with `http://127.0.0.1:4317/`.
+2. Hold **Command** (**Ctrl** on Windows and Linux) and click the link to open the
+   dashboard in your browser.
+3. Open **Connections**, choose a model (for example a local Ollama model) and set
+   **Use for** to the workspace default.
+4. Back in the editor, send your message again.
+
+You can also connect a model in the desktop app's **Connections** with the same
+folder open. Keys saved in **Connections** are kept in the macOS Keychain and work
+in the editor too.
+
+#### Commands
+
+Press **Shift+Command+P** and type `NexusIDE`:
+
+| Command | What it does |
+| --- | --- |
+| **NexusIDE: Open Chat** | Opens the chat panel. |
+| **NexusIDE: Run Agent** | Gives one agent one task in a terminal tab. Approvals appear there as `Allow? [y/N]`, and the tab stays open until you press a key. |
+| **NexusIDE: Start Dashboard** | Starts the full NexusIDE workspace for this folder and prints a link to open in your browser. Press **Ctrl+C** in the tab to stop it. |
+| **NexusIDE: Initialize Project** | Adds the starter agents to the folder. The chat and **Run Agent** do this on first use, so you rarely need it. |
+
+#### If something doesn't work
+
+| What you see | What to do |
+| --- | --- |
+| No NexusIDE logo or commands | Reload the window (**Shift+Command+P**, then `reload window`). If the window shows **Restricted Mode**, trust the folder. |
+| "Install NexusIDE in Applications, or set the NexusIDE CLI Path in user settings." | Install the app in **Applications**, or use a source checkout (below). |
+| "No model is set for the … agent" | Connect a model (above). |
+| "Open a folder to chat with its NexusIDE agents." | Open a folder. In a workspace with several folders, the chat uses the first one. |
+| "NexusIDE stopped (…)" | NexusIDE closed; the end of the message says why. Send your message again to restart it. |
+
+#### Use a source checkout instead of the app
+
+Without the app in **Applications**, or on Windows and Linux, point the extension
+at the command line in your user settings:
 
 ```json
 {
-  "nexuside.nodePath": "/absolute/path/to/node",
-  "nexuside.cliPath": "/absolute/path/to/NexusIDE/src/cli.js"
+  "nexuside.cliPath": "/absolute/path/to/NexusIDE/src/cli.js",
+  "nexuside.nodePath": "/absolute/path/to/node"
 }
 ```
 
-3. Open the intended trusted project folder.
-4. To chat, click the NexusIDE icon in the activity bar (or run **NexusIDE: Open
-   Chat**), pick an agent and type. Replies stream in, follow-ups continue the
-   conversation, and a file change waits for **Allow once** or **Decline** in the
-   panel. The chat uses the same `nexus acp` bridge as Zed, so agents can't run
-   shell commands from the editor.
-5. Use the Command Palette: **NexusIDE: Initialize Project**, **NexusIDE: Run
-   Agent**, or **NexusIDE: Start Dashboard**. **Run Agent** sets up a folder that
-   has no NexusIDE agents yet, as the desktop app does, so Initialize is optional.
-6. Review the CLI task and approvals in the integrated terminal. The tab stays open
-   after the command finishes, so you can read the result; press any key to close it.
+`nexuside.nodePath` is optional when Node.js 22.18 or later is on your PATH.
+Windows paths can use forward slashes, for example
+`C:/Program Files/nodejs/node.exe`. On Windows, `npm run vscode:install` only
+builds the extension file; install it with **Install from VSIX…**. To work on the
+extension itself, open `extensions/vscode` in VS Code and press **F5**.
 
-Windows paths can use forward slashes in JSON, for example
-`C:/Program Files/nodejs/node.exe`. Launch the editor from the environment with
-your keys when using inherited exports. The extension isn't published on the
-Marketplace; install it from the VSIX as above.
-See [extension instructions](../extensions/vscode/README.md).
+The extension isn't on the Visual Studio Marketplace. See the
+[extension notes](../extensions/vscode/README.md).
 
 ### 13.3 Zed Agent Client Protocol
 
@@ -1896,7 +1966,7 @@ commands. Avoid putting real keys or private session URLs in a command transcrip
 | Local models | Ollama picker and synthetic tool-use evidence for selected models. | Models/service installed separately; RAM guidance is only an advisory. |
 | Desktop | Self-contained macOS app and development DMG. | Ad-hoc signature; no notarization or clean-machine certification. |
 | Windows/Linux | Source CLI and local browser dashboard. | Native installers/GUI bundles and broader platform validation remain. |
-| Editor access | Terminal launcher, source VS Code extension, Zed ACP/tasks. | Not a full native editor or universal inline assistant integration. |
+| Editor access | Chat panel and commands in VS Code and Cursor, Zed ACP/tasks, any editor's terminal. | Not on the Visual Studio Marketplace; the chat can't run terminal commands or make inline edits. |
 | Teams | Dependency graph, approvals, reports, optional worktrees and review. | No automatic file merge or arbitrary recursive delegation. |
 | Checkpoints | Conservative CLI continuation for supported file-tool teams. | Explicit grants, snapshot and uncertainty restrictions. |
 | Retrieval | SQLite keywords and optional local semantic indexes. | Bounded scans; no background file watcher or unlimited project coverage. |
