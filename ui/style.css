@@ -536,3 +536,30 @@ div.home-item:hover{background:transparent;border-color:transparent}
 .statusbar{flex-wrap:nowrap;overflow:hidden}
 .status-item{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .status-runtime,.status-approvals,#dock-toggle{flex-shrink:0}
+/* New agent */
+.agent-library-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.agent-builder{margin:12px 0}
+/* Imported agents, skill folders and MCP tools */
+.team-builder label.check{display:flex;align-items:flex-start;gap:8px;font-weight:400}
+.team-builder label>input[type="radio"]{display:inline-block;width:auto;margin:3px 0 0}
+.import-notes{margin:0;padding-left:20px;display:grid;gap:6px;color:var(--muted)}
+.import-notes:empty{display:none}
+.import-preview h4,.connection-group h4{margin:0;font-size:calc(13px * var(--text-scale))}
+.import-instructions{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;margin:6px 0 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.import-permissions,.mcp-transport{display:grid;gap:8px}
+.agent-connections{display:grid;gap:10px;margin:12px 0}
+.connection-options{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px}
+.connection-options label.check{display:flex;align-items:center;gap:6px}
+.skill-import-actions{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
+.skill-import-actions .helper{margin:0}
+.mcp-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.mcp-item{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.mcp-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.mcp-head small{color:var(--muted);overflow-wrap:anywhere}
+.mcp-item p{margin:0}
+.mcp-tools{display:grid;gap:10px}
+.mcp-tools fieldset{display:grid;gap:6px}
+.mcp-tools label.check{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-weight:400}
+.mcp-tools label.check small{color:var(--muted)}
+.mcp-form-row{display:grid;gap:10px}
+

@@ -6,6 +6,39 @@ import { loadConfig } from './config.js';
 import { extractMcpArtifacts } from './artifacts.js';
 import { version } from './version.js';
 
+function mcpTransport(server, cwd) {
+  const env = commandEnvironment();
+  for (const key of server.envKeys || []) { if (typeof key !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(key)) throw new Error('Invalid MCP environment key.'); if (process.env[key]) env[key] = process.env[key]; }
+  const transport = server.transport === 'http'
+    ? new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: server.keyEnv && process.env[server.keyEnv] ? { Authorization: `Bearer ${process.env[server.keyEnv]}` } : {}, redirect: 'error' }, fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }) })
+    : new StdioClientTransport({ command: server.command, args: server.args, cwd, env, stderr: 'pipe', maxBufferSize: 10_000_000 });
+  transport.stderr?.on('data', () => {});
+  return transport;
+}
+
+/**
+ * Connect to one configured server, list every tool it offers, and disconnect.
+ * Called only when the person selects Check connection; no tool is called.
+ */
+export async function inspectMcpServer(root, name, { signal } = {}) {
+  const config = await loadConfig(root);
+  const server = Object.hasOwn(config.mcp, name) ? config.mcp[name] : undefined;
+  if (!server) throw new Error(`Missing MCP configuration: ${name}`);
+  const client = new Client({ name: 'nexuside', version });
+  try {
+    await client.connect(mcpTransport(server, root), { timeout: 30000, signal });
+    const tools = [];
+    let cursor;
+    for (let page = 0; page < 10; page++) {
+      const list = await client.listTools(cursor ? { cursor } : {}, { timeout: 15000, signal });
+      for (const tool of list.tools) if (tools.length < 500) tools.push({ name: tool.name, description: String(tool.description || '').slice(0, 300) });
+      cursor = list.nextCursor;
+      if (!cursor) break;
+    }
+    return { name, tools, allowed: server.tools };
+  } finally { await client.close().catch(() => {}); }
+}
+
 export async function connectMcp(root, agent, approve, signal, workspaceRoot = root, runId) {
   const config = await loadConfig(root);
   const clients = [], tools = [], routes = new Map();
@@ -17,12 +50,7 @@ export async function connectMcp(root, agent, approve, signal, workspaceRoot = r
       if (!server) throw new Error(`Missing MCP configuration: ${name}`);
       if ((await approve({ type: 'mcp-connect', name, transport: server.transport || 'stdio', url: server.url, keyEnv: server.keyEnv, command: server.command, args: server.args, cwd: workspaceRoot, envKeys: server.envKeys || [] })) !== true) throw new Error(`MCP connection declined: ${name}`);
       signal?.throwIfAborted();
-      const env = commandEnvironment();
-      for (const key of server.envKeys || []) { if (typeof key !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(key)) throw new Error('Invalid MCP environment key.'); if (process.env[key]) env[key] = process.env[key]; }
-      const transport = server.transport === 'http'
-        ? new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: server.keyEnv && process.env[server.keyEnv] ? { Authorization: `Bearer ${process.env[server.keyEnv]}` } : {}, redirect: 'error' }, fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }) })
-        : new StdioClientTransport({ command: server.command, args: server.args, cwd: workspaceRoot, env, stderr: 'pipe', maxBufferSize: 10_000_000 });
-      transport.stderr?.on('data', () => {});
+      const transport = mcpTransport(server, workspaceRoot);
       const client = new Client({ name: 'nexuside', version });
       clients.push(client);
       await client.connect(transport, { timeout: 15000, signal });

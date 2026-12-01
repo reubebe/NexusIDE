@@ -8,6 +8,18 @@ import { loadConfig, routeProvider } from './config.js';
 import { runAgent } from './runtime.js';
 import { version } from './version.js';
 
+// Editors show this as the approval's heading, so it names the action in words.
+export function approvalTitle(request) {
+  switch (request.type) {
+    case undefined: return `Write ${request.path || 'a project file'}`;
+    case 'command': return `Run ${[request.command, ...(request.args || [])].join(' ')}`.slice(0, 160);
+    case 'mcp-connect': return `Connect to MCP server ${request.name}`;
+    case 'mcp-call': return `Use MCP tool ${request.server}/${request.tool}`;
+    case 'application': return `Open ${request.name || 'an application'}`;
+    default: return String(request.type);
+  }
+}
+
 export async function startAcp({ demo = false, allowCommands = false, input = process.stdin, output = process.stdout } = {}) {
   const sessions = new Map();
   let initialized = false, pendingSessions = 0;
@@ -48,7 +60,7 @@ export async function startAcp({ demo = false, allowCommands = false, input = pr
       const approve = async (request, { signal = controller.signal } = {}) => {
         signal = AbortSignal.any([controller.signal, signal]);
         signal.throwIfAborted();
-        const permission = conn.requestPermission({ sessionId, toolCall: { toolCallId: randomUUID(), title: request.type || 'Write project file', kind: request.type === 'command' || request.type === 'application' ? 'execute' : 'other', status: 'pending', rawInput: request, content: [{ type: 'content', content: { type: 'text', text: JSON.stringify(request, null, 2) } }] }, options: [{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject', name: 'Decline', kind: 'reject_once' }] });
+        const permission = conn.requestPermission({ sessionId, toolCall: { toolCallId: randomUUID(), title: approvalTitle(request), kind: request.type === 'command' || request.type === 'application' ? 'execute' : 'other', status: 'pending', rawInput: request, content: [{ type: 'content', content: { type: 'text', text: JSON.stringify(request, null, 2) } }] }, options: [{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject', name: 'Decline', kind: 'reject_once' }] });
         let timer, abort;
         const cancelled = new Promise(resolve => { abort = () => resolve({ outcome: { outcome: 'cancelled' } }); signal.addEventListener('abort', abort, { once: true }); timer = setTimeout(abort, 300000); if (signal.aborted) abort(); });
         try { const response = await Promise.race([permission, cancelled]); return response.outcome.outcome === 'selected' && response.outcome.optionId === 'allow'; }

@@ -100,6 +100,9 @@ try {
     for (const tab of tabs) {
       await evaluate(`document.querySelector('[data-tab="${tab}"]').click()`);
       await until(`!document.getElementById(${JSON.stringify(tab)}).hidden`); await pause(75);
+      // The New agent form starts hidden; open it so its fields are measured too.
+      if (tab === 'agents') await evaluate(`{ const form = document.getElementById('agent-builder'); if (form.hidden) document.getElementById('new-agent').click(); }`);
+      if (tab === 'settings') await evaluate(`{ const form = document.getElementById('mcp-form'); if (form.hidden) document.getElementById('mcp-add').click(); }`);
       // Sample after two rendered frames so asynchronously rendered views are settled.
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       let metrics = await evaluate(inspect);

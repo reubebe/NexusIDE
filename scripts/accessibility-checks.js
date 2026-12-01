@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, chmod } from 'node:fs/promises';
 import path from 'node:path';
 import { saveConfig } from '../src/config.js';
 
@@ -182,5 +182,84 @@ export async function checkAccessibility({ evaluate, send, until, root, checks =
   assert.deepEqual(picker, { unlabeled: 0, selectDisabled: true, order: '2,1', arrow: true });
   await evaluate(`{ document.querySelectorAll('#team-agents input:checked').forEach(box => box.click()); document.getElementById('use-team').click(); }`);
   checks.push('several-agents-picker-labelled-and-ordered');
+
+  // Agents: New agent opens a labelled form by keyboard, creates the agent and opens it in the editor.
+  await evaluate(`document.querySelector('[data-tab="agents"]').click()`);
+  await until(`!document.getElementById('agents').hidden`);
+  await evaluate(`document.getElementById('new-agent').focus()`);
+  await key('Enter', 'Enter', 13);
+  await until(`!document.getElementById('agent-builder').hidden`);
+  const builder = await evaluate(`({ focused: document.activeElement?.id, expanded: document.getElementById('new-agent').getAttribute('aria-expanded'), unlabeled: [...document.querySelectorAll('#agent-builder input, #agent-builder textarea')].filter(e => !e.labels?.length).length })`);
+  assert.deepEqual(builder, { focused: 'new-agent-name', expanded: 'true', unlabeled: 0 });
+  await evaluate(`{ document.getElementById('new-agent-name').value = 'a11y-writer'; document.getElementById('new-agent-instructions').value = 'Summarise the files you are given.'; document.getElementById('agent-builder').requestSubmit(); }`);
+  await until(`[...document.querySelectorAll('#agent-cards h3')].some(h => h.textContent === 'a11y-writer') && JSON.parse(document.getElementById('agent-editor').value || '{}').name === 'a11y-writer' && document.activeElement?.id === 'new-agent'`);
+  checks.push('new-agent-form-labelled-creates-and-opens-agent');
+
+  // Files reach the page's file fields the way a person's choice in the file panel does.
+  const setFiles = async (selector, files) => {
+    const { root: documentNode } = await send('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await send('DOM.querySelector', { nodeId: documentNode.nodeId, selector });
+    await send('DOM.setFileInputFiles', { nodeId, files });
+  };
+
+  // Agents: a downloaded agent file is previewed with its grants off, then added.
+  const agentFile = path.join(root, 'downloaded-reviewer.md');
+  await writeFile(agentFile, '---\nname: Downloaded Reviewer\ntools: Read, Edit\n---\nReview changes and report problems with file references.\n');
+  await setFiles('#import-agent-file', [agentFile]);
+  await until(`!document.getElementById('agent-import').hidden`);
+  const importer = await evaluate(`({ focused: document.activeElement?.id, name: document.getElementById('agent-import-name').value, write: document.getElementById('agent-import-write').checked, execute: document.getElementById('agent-import-execute').checked, notes: document.getElementById('agent-import-notes').children.length, unlabeled: [...document.querySelectorAll('#agent-import input')].filter(e => !e.labels?.length).length })`);
+  assert.deepEqual(importer, { focused: 'agent-import-name', name: 'downloaded-reviewer', write: false, execute: false, notes: 1, unlabeled: 0 });
+  await evaluate(`document.getElementById('agent-import').requestSubmit()`);
+  await until(`[...document.querySelectorAll('#agent-cards h3')].some(h => h.textContent === 'downloaded-reviewer') && JSON.parse(document.getElementById('agent-editor').value || '{}').name === 'downloaded-reviewer'`);
+  checks.push('import-agent-previews-and-adds-read-only');
+
+  // Skill Foundry: a skill folder is scanned before it is imported.
+  const skillFolder = path.join(root, 'downloaded-skill');
+  await mkdir(skillFolder, { recursive: true });
+  await writeFile(path.join(skillFolder, 'SKILL.md'), '---\nname: tidy-notes\ndescription: Keep notes short and dated.\n---\nWrite short, dated notes.\n');
+  await writeFile(path.join(skillFolder, 'example.md'), 'Example note.\n');
+  await evaluate(`document.querySelector('[data-tab="foundry"]').click()`);
+  await until(`!document.getElementById('foundry').hidden`);
+  // A folder field takes the folder itself, as the system file panel gives it.
+  await setFiles('#import-skill-folder', [skillFolder]);
+  await until(`!document.getElementById('skill-import').hidden`);
+  assert.deepEqual(await evaluate(`({ summary: document.getElementById('skill-import-summary').textContent.startsWith('tidy-notes:'), verdict: document.getElementById('skill-import-verdict').textContent.includes('Findings:'), focused: document.activeElement?.id })`), { summary: true, verdict: true, focused: 'skill-import-submit' });
+  await evaluate(`document.getElementById('skill-import').requestSubmit()`);
+  await until(`document.getElementById('skill-library-status').textContent.startsWith('Imported tidy-notes')`);
+  checks.push('skill-folder-scanned-then-imported');
+
+  // Connections: an MCP server is added, checked for its tools and narrowed to one.
+  const sdk = new URL('../node_modules/@modelcontextprotocol/sdk/dist/esm/', import.meta.url).href, server = path.join(root, 'echo-mcp');
+  await writeFile(server, `#!${process.execPath}
+import { Server } from ${JSON.stringify(sdk + 'server/index.js')};
+import { StdioServerTransport } from ${JSON.stringify(sdk + 'server/stdio.js')};
+import { ListToolsRequestSchema, CallToolRequestSchema } from ${JSON.stringify(sdk + 'types.js')};
+const s = new Server({ name: 'echo', version: '1' }, { capabilities: { tools: {} } });
+s.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [{ name: 'echo', description: 'Repeat the text', inputSchema: { type: 'object' } }, { name: 'add', description: 'Add two numbers', inputSchema: { type: 'object' } }] }));
+s.setRequestHandler(CallToolRequestSchema, async r => ({ content: [{ type: 'text', text: JSON.stringify(r.params.arguments) }] }));
+await s.connect(new StdioServerTransport());
+`);
+  await chmod(server, 0o755);
+  await evaluate(`document.querySelector('[data-tab="settings"]').click()`);
+  await until(`!document.getElementById('settings').hidden`);
+  await evaluate(`document.getElementById('mcp-add').focus()`);
+  await key('Enter', 'Enter', 13);
+  await until(`!document.getElementById('mcp-form').hidden && document.activeElement?.id === 'mcp-name'`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#mcp-form input, #mcp-form textarea')].filter(e => !e.labels?.length).length`), 0);
+  await evaluate(`{ document.getElementById('mcp-name').value = 'echo-server'; document.getElementById('mcp-command').value = ${JSON.stringify(server)}; document.getElementById('mcp-form').requestSubmit(); }`);
+  await until(`[...document.querySelectorAll('.mcp-tools input')].map(b => b.value).join(',') === 'echo,add'`);
+  await evaluate(`{ document.querySelector('.mcp-tools input[value="echo"]').click(); document.querySelector('.mcp-tools button').click(); }`);
+  await until(`document.getElementById('mcp-list-status').textContent.includes('may use echo')`);
+  checks.push('mcp-server-added-checked-and-narrowed');
+
+  // Agents: the skill and the MCP server are connected to an agent with checkboxes, then saved.
+  await evaluate(`document.querySelector('[data-tab="agents"]').click()`);
+  await until(`!document.getElementById('agents').hidden && !document.getElementById('agent-connections').disabled && !!document.querySelector('#agent-skill-options input[value="tidy-notes"]') && !!document.querySelector('#agent-mcp-options input[value="echo-server"]')`);
+  await evaluate(`{ document.querySelector('#agent-skill-options input[value="tidy-notes"]').click(); document.querySelector('#agent-mcp-options input[value="echo-server"]').click(); }`);
+  const connected = await evaluate(`(() => { const d = JSON.parse(document.getElementById('agent-editor').value); return { skills: d.skills, mcp: d.mcp, unlabeled: [...document.querySelectorAll('#agent-connections input')].filter(e => !e.labels?.length).length, canSave: !document.getElementById('save-agent').disabled }; })()`);
+  assert.deepEqual(connected, { skills: ['tidy-notes'], mcp: ['echo-server'], unlabeled: 0, canSave: true });
+  await evaluate(`document.getElementById('save-agent').click()`);
+  await until(`document.getElementById('save-agent').disabled`);
+  checks.push('agent-skills-and-mcp-connected-with-checkboxes');
   return checks;
 }

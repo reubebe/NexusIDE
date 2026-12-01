@@ -12,10 +12,13 @@ import http from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { listAgents, loadAgent, validateAgent } from './agents.js';
+import { installAgent, listAgents, loadAgent, validateAgent } from './agents.js';
 import { listState, readState, writeState, safeName, recentState } from './state.js';
 import { loadConfig, saveConfig, routeProvider } from './config.js';
-import { listSkills, auditSkill, loadSkill } from './skills.js';
+import { listSkills, auditSkill, loadSkill, readUploadedSkill, importUploadedSkill } from './skills.js';
+import { parseAgentFile, importAgentFile } from './imports.js';
+import { scanSkillFiles } from './skill-scan.js';
+import { inspectMcpServer } from './mcp.js';
 import { recall, remember, listMemories, updateMemory, memoryHistory } from './memory.js';
 import { searchMemory } from './memory-search.js';
 import { draftMemory, listMemoryDrafts, reviewMemoryDraft } from './memory-distillation.js';
@@ -66,13 +69,13 @@ const publicAssets = new Map([
   ...['workspace.png', 'agent-memory.png', 'memory.png', 'about.png', 'mobile.png'].map(name => ['/guide-assets/' + name, ['docs/assets/guide/' + name, 'image/png']]),
 ]);
 
-export async function readJsonBody(req) {
+export async function readJsonBody(req, limit = 200000) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new Error('Expected JSON.');
   const chunks = []; let bytes = 0;
   for await (const chunk of req) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     bytes += buffer.length;
-    if (bytes > 200000) throw new Error('Request too large.');
+    if (bytes > limit) throw new Error('Request too large.');
     chunks.push(buffer);
   }
   return JSON.parse(Buffer.concat(chunks, bytes).toString('utf8') || '{}');
@@ -338,6 +341,46 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
       }
       if (req.method === 'PUT' && pathname === '/api/config') { const config = await body(req); await writeConfiguration(() => saveConfig(root, config)); return send(res, 200, { saved: true }); }
       if (req.method === 'GET' && pathname.startsWith('/api/runs/')) return send(res, 200, await readState(root, 'runs', `${safeName(pathname.split('/').at(-1))}.json`));
+      if (req.method === 'POST' && (pathname === '/api/agents/import/preview' || pathname === '/api/agents/import')) {
+        const data = await readJsonBody(req, 400000);
+        if (pathname.endsWith('/preview')) {
+          const parsed = parseAgentFile(data), installed = new Set((await listSkills(root)).map(skill => skill.name));
+          return send(res, 200, { ...parsed, instructions: parsed.instructions.slice(0, 1200), exists: (await listAgents(root)).some(agent => agent.name === parsed.name), skills: parsed.skills.map(skill => ({ name: skill, installed: installed.has(skill) })) });
+        }
+        try { return send(res, 201, await writeConfiguration(() => importAgentFile(root, data))); }
+        catch (error) { throw error.code === 'EEXIST' ? Object.assign(new Error(`An agent with that name already exists. Choose another name.`), { status: 409 }) : error; }
+      }
+      if (req.method === 'POST' && (pathname === '/api/skills/upload/preview' || pathname === '/api/skills/upload')) {
+        const data = await readJsonBody(req, 14_500_000);
+        const folder = typeof data.folderName === 'string' ? data.folderName.slice(0, 120) : 'skill folder';
+        if (pathname.endsWith('/preview')) {
+          const { files, meta } = readUploadedSkill(data.files), scan = scanSkillFiles(files);
+          return send(res, 200, { name: meta.name, description: meta.description, fileCount: Object.keys(files).length, bytes: Object.values(files).reduce((sum, value) => sum + Buffer.byteLength(value, 'base64'), 0), exists: (await listSkills(root)).some(skill => skill.name === meta.name), scan: { verdict: scan.verdict, counts: scan.counts, findings: scan.findings.slice(0, 40) } });
+        }
+        try { const skill = await writeConfiguration(() => importUploadedSkill(root, data.files, { source: `uploaded folder: ${folder}` })); return send(res, 201, { name: skill.name, description: skill.description, files: skill.files, scan: { verdict: skill.scan.verdict, counts: skill.scan.counts } }); }
+        catch (error) { throw error.code === 'EEXIST' ? Object.assign(new Error('A skill with that name is already installed.'), { status: 409 }) : error; }
+      }
+      if (pathname.startsWith('/api/mcp/') && ['PUT', 'DELETE', 'POST'].includes(req.method)) {
+        const [encoded, action] = pathname.slice('/api/mcp/'.length).split('/');
+        const name = decodeURIComponent(encoded || '');
+        if (!/^[a-z][a-z0-9-]{0,63}$/.test(name)) throw new Error('Use lowercase letters, numbers and hyphens for the server name.');
+        if (req.method === 'POST' && action === 'check') return send(res, 200, await inspectMcpServer(root, name));
+        if (action !== undefined) throw Object.assign(new Error('Not found.'), { status: 404 });
+        const definition = req.method === 'PUT' ? (await body(req)).definition : undefined;
+        await writeConfiguration(async () => {
+          const config = await loadConfig(root);
+          if (req.method === 'DELETE') { if (!Object.hasOwn(config.mcp, name)) throw Object.assign(new Error(`No MCP server named ${name}.`), { status: 404 }); delete config.mcp[name]; }
+          else config.mcp = { ...config.mcp, [name]: definition };
+          await saveConfig(root, config);
+        });
+        return send(res, 200, { name, saved: req.method === 'PUT', usedBy: (await listAgents(root)).filter(agent => agent.mcp?.includes(name)).map(agent => agent.name) });
+      }
+      if (req.method === 'POST' && pathname === '/api/agents') {
+        const agent = validateAgent(await body(req));
+        try { await writeConfiguration(() => installAgent(root, agent)); }
+        catch (error) { throw error.code === 'EEXIST' ? Object.assign(new Error(`An agent named ${agent.name} already exists. Choose another name, or edit ${agent.name} in Agent definition.`), { status: 409 }) : error; }
+        return send(res, 201, agent);
+      }
       if (req.method === 'PUT' && pathname === '/api/agent') { const agent = validateAgent(await body(req)); await writeConfiguration(() => writeState(root, 'agents', `${agent.name}.json`, agent)); return send(res, 200, agent); }
       if (req.method === 'GET' && pathname === '/api/memory') return send(res, 200, await listMemories(root, {
         agent: url.searchParams.get('agent') || undefined, layer: url.searchParams.get('layer') || undefined,

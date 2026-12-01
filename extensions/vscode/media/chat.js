@@ -6,6 +6,7 @@
   const $ = id => document.getElementById(id);
   const log = $('log'), input = $('input'), form = $('composer'), agentSelect = $('agent');
   const sendButton = $('send'), stopButton = $('stop'), newButton = $('new-chat'), status = $('status'), notice = $('notice');
+  const agentForm = $('agent-form'), agentButton = $('new-agent'), agentStatus = $('agent-form-status');
   let reply = null, busy = false, folder;
 
   const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -54,6 +55,7 @@
     agentSelect.disabled = busy || !agents.length;
     sendButton.disabled = busy || !folder;
     newButton.disabled = busy;
+    agentButton.disabled = busy || !folder;
     stopButton.hidden = !busy;
     notice.hidden = !state.needsSetup;
     notice.textContent = state.needsSetup ? `${folder} isn't set up for NexusIDE yet. Your first message sets it up.` : '';
@@ -113,6 +115,11 @@
       case 'permission': return permission(data);
       case 'permissionClosed': return permissionClosed(data);
       case 'cleared': return welcome();
+      case 'agentCreated':
+        agentForm.reset(); setFormEnabled(true); agentStatus.textContent = ''; showAgentForm(false);
+        message('note', `Created ${data.name}. It is selected, so your next message goes to it.`);
+        return;
+      case 'agentCreateError': setFormEnabled(true); agentStatus.textContent = data.message; return;
     }
   });
 
@@ -126,6 +133,21 @@
   });
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
+  });
+  function setFormEnabled(enabled) { agentForm.querySelectorAll('input, textarea, button').forEach(element => { element.disabled = !enabled; }); }
+  function showAgentForm(open) {
+    agentForm.hidden = !open;
+    agentButton.setAttribute('aria-expanded', String(open));
+    if (open) { agentStatus.textContent = ''; $('agent-name').focus(); } else agentButton.focus();
+  }
+  agentButton.addEventListener('click', () => showAgentForm(agentForm.hidden));
+  $('agent-cancel').addEventListener('click', () => { agentForm.reset(); showAgentForm(false); });
+  agentForm.addEventListener('submit', event => {
+    event.preventDefault();
+    agentStatus.textContent = 'Creating…';
+    const request = { type: 'createAgent', name: $('agent-name').value.trim(), instructions: $('agent-instructions').value.trim(), write: $('agent-write').checked };
+    setFormEnabled(false);
+    vscode.postMessage(request);
   });
   stopButton.addEventListener('click', () => vscode.postMessage({ type: 'stop' }));
   newButton.addEventListener('click', () => vscode.postMessage({ type: 'newChat' }));

@@ -65,8 +65,12 @@ exports.run = async () => {
     assert.ok(seen.some(message => message.type === 'turnEnd' && message.stopReason === 'end_turn'), 'The chat turn must finish.');
     await chat.setAgent('reviewer');
     assert.equal(chat.agent, 'reviewer', 'The chat must switch agents.');
+    await chat.createAgent({ name: 'host-check-writer', instructions: 'Answer in one sentence.', write: false });
+    await fs.access(path.join(workspace, '.nexus', 'agents', 'host-check-writer.json'));
+    assert.equal(chat.agent, 'host-check-writer', 'A new agent must be selected in the chat.');
+    await assert.rejects(chat.createAgent({ name: 'host-check-writer', instructions: 'Again.' }), /already exists/);
     report.verified = true;
-    report.checks = ['extension-activation', 'commands-registered', 'run-agent-sets-up-new-folder', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history', 'chat-view-loads', 'chat-streams-reply', 'chat-switches-agent'];
+    report.checks = ['extension-activation', 'commands-registered', 'run-agent-sets-up-new-folder', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history', 'chat-view-loads', 'chat-streams-reply', 'chat-switches-agent', 'chat-creates-agent'];
   } catch (error) { report.error = error.message; throw error; }
   finally {
     for (const terminal of vscode.window.terminals) terminal.dispose();

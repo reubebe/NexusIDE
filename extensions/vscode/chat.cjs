@@ -5,6 +5,8 @@
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
+const execFile = require('node:util').promisify(require('node:child_process').execFile);
 const { randomBytes } = require('node:crypto');
 const { AcpClient, readable } = require('./acp-client.cjs');
 
@@ -54,14 +56,26 @@ class ChatView {
 <header class="bar">
   <label class="visually-hidden" for="agent">Agent</label>
   <select id="agent" disabled></select>
-  <button id="new-chat" type="button" class="secondary" title="Start a new conversation">New chat</button>
+  <button id="new-agent" type="button" class="secondary" aria-expanded="false" aria-controls="agent-form">New agent</button>
 </header>
+<form id="agent-form" class="agent-form" hidden aria-labelledby="agent-form-title">
+  <div id="agent-form-title" class="form-title">New agent</div>
+  <label for="agent-name">Name</label>
+  <input id="agent-name" required maxlength="64" pattern="[a-z][a-z0-9\\-]*" autocomplete="off" spellcheck="false" aria-describedby="agent-name-help">
+  <div id="agent-name-help" class="help">Lowercase letters, numbers and hyphens, for example docs-writer.</div>
+  <label for="agent-instructions">What it should do</label>
+  <textarea id="agent-instructions" rows="4" required></textarea>
+  <label class="check"><input id="agent-write" type="checkbox"> It can propose file changes. You approve each one.</label>
+  <div class="form-actions"><button id="agent-cancel" type="button" class="secondary">Cancel</button><button type="submit">Create agent</button></div>
+  <div id="agent-form-status" class="help form-status" role="status"></div>
+</form>
 <div id="notice" class="notice" hidden></div>
 <main id="log" class="log" role="log" aria-live="polite" aria-label="Conversation"></main>
 <form id="composer" class="composer">
   <label class="visually-hidden" for="input">Message</label>
   <textarea id="input" rows="3" placeholder="Ask the agent. Enter sends, Shift+Enter adds a line."></textarea>
   <div class="actions">
+    <button id="new-chat" type="button" class="secondary" title="Start a new conversation">New chat</button>
     <span id="status" class="status" role="status"></span>
     <button id="stop" type="button" class="secondary" hidden>Stop</button>
     <button id="send" type="submit">Send</button>
@@ -81,6 +95,10 @@ class ChatView {
       case 'send': return this.send(String(message.text ?? ''));
       case 'setAgent': return this.setAgent(String(message.agent ?? ''));
       case 'newChat': return this.newChat();
+      case 'createAgent':
+        try { this.post({ type: 'agentCreated', name: await this.createAgent(message) }); }
+        catch (error) { this.post({ type: 'agentCreateError', message: readable(error) }); }
+        return;
       case 'stop': if (this.busy && this.sessionId) this.client?.notify('session/cancel', { sessionId: this.sessionId }); return;
       case 'permission': { const finish = this.permissions.get(String(message.id)); if (finish) finish(message.allow === true); return; }
       case 'openDashboard': return vscode.commands.executeCommand('nexuside.dashboard');
@@ -172,6 +190,38 @@ class ChatView {
     await this.client.request('session/set_mode', { sessionId: this.sessionId, modeId: agent });
     this.agent = agent;
     await this.publishState();
+  }
+  async createAgent({ name, instructions, write } = {}) {
+    name = String(name ?? '').trim(); instructions = String(instructions ?? '').trim();
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(name)) throw new Error('Use lowercase letters, numbers and hyphens, starting with a letter.');
+    if (!instructions) throw new Error('Describe what the agent should do.');
+    if (this.busy) throw new Error('Wait for the current reply to finish.');
+    const folder = this.folder();
+    if (!folder) throw new Error('Open a folder first.');
+    this.busy = true;
+    await this.publishState();
+    try {
+      if (!await this.isSetUp(folder)) await this.setUp(folder);
+      if (await fs.access(path.join(folder.uri.fsPath, '.nexus', 'agents', `${name}.json`)).then(() => true, () => false)) throw new Error(`An agent named ${name} already exists in ${folder.name}.`);
+      const { cli, node } = await this.runtime();
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'nexus-agent-'));
+      try {
+        const file = path.join(dir, `${name}.json`);
+        await fs.writeFile(file, JSON.stringify({ version: 1, name, instructions, permissions: { read: true, write: write === true } }, null, 2));
+        // NexusIDE's own install command checks the definition and never overwrites an agent.
+        await execFile(node, [cli, 'install', file], { cwd: folder.uri.fsPath, timeout: 60000 });
+      } catch (error) {
+        const reason = String(error.stderr || '').split('\n').map(line => line.trim()).filter(line => line.startsWith('NexusIDE:')).at(-1);
+        throw new Error(reason ? reason.replace(/^NexusIDE:\s*/, '') : error.message);
+      } finally { await fs.rm(dir, { recursive: true, force: true }); }
+      if (!this.agents.some(agent => agent.id === name)) this.agents = [...this.agents, { id: name, name, description: instructions.slice(0, 150) }];
+      if (this.client && this.sessionId) await this.client.request('session/set_mode', { sessionId: this.sessionId, modeId: name });
+      this.agent = name;
+      return name;
+    } finally {
+      this.busy = false;
+      await this.publishState();
+    }
   }
   async newChat() {
     if (this.busy) return;

@@ -1,4 +1,5 @@
 /* NexusIDE chat view. Colours come from the active VS Code theme. */
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0; padding: 0; display: flex; flex-direction: column;
@@ -55,3 +56,15 @@ textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
 .actions { display: flex; align-items: center; gap: 6px; }
 .status { flex: 1; min-width: 0; font-size: 11px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.agent-form { margin: 8px 10px 0; padding: 8px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--vscode-focusBorder); border-radius: 4px; }
+.agent-form label { font-size: 12px; margin-top: 4px; }
+.agent-form input:not([type="checkbox"]) {
+  font: inherit; padding: 4px 6px; border-radius: 2px;
+  background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, transparent);
+}
+.form-title { font-weight: 600; }
+.help { font-size: 11px; color: var(--vscode-descriptionForeground); }
+.agent-form .check { display: flex; gap: 6px; align-items: flex-start; }
+.form-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.form-status:empty { display: none; }
+.form-status { overflow-wrap: anywhere; }

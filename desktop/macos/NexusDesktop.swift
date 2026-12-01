@@ -435,6 +435,26 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         return .terminateLater
     }
 
+    // File and folder fields in the page (Import agent, Import a skill folder).
+    // Only the app's own page may ask; the person picks in the system panel.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, let origin = url, frame.securityOrigin.protocol == origin.scheme,
+              frame.securityOrigin.host == origin.host, frame.securityOrigin.port == (origin.port ?? 0) else {
+            completionHandler(nil); return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = !parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.prompt = parameters.allowsDirectories ? "Choose folder" : "Choose"
+        if let window = webView.window {
+            panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.urls : nil) }
+        } else {
+            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+        }
+    }
+
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let alert = NSAlert()

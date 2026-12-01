@@ -57,6 +57,8 @@ function renderAgentEditor() {
   $('save-agent').disabled = agentEditor.busy || !agentEditor.dirty;
   $('reload-agent').disabled = agentEditor.busy || !agentEditor.name;
   $('agent-status').textContent = agentEditor.loading ? 'Reloading agent…' : agentEditor.busy ? 'Saving agent…' : agentEditor.dirty ? 'Unsaved agent edits' : agentEditor.name ? 'No unsaved agent edits' : 'Select an agent to edit its definition.';
+  // Deferred: the first call happens while this module is still loading.
+  queueMicrotask(renderAgentConnections);
 }
 $('agent-editor').addEventListener('input', () => { agentEditor.draft = $('agent-editor').value; renderAgentEditor(); });
 renderAgentEditor();
@@ -303,7 +305,7 @@ function render() {
   if (memoryLoaded && lastMemoryJobKey && memoryJobKey !== lastMemoryJobKey && !$('memory').hidden) action(() => refreshDrafts())();
   lastMemoryJobKey = memoryJobKey;
 }
-async function refresh() { state = await api('state'); render(); chat.update(state); motionStudio.update(state.jobs); await studio.update(state.jobs); }
+async function refresh() { state = await api('state'); render(); renderAgentConnections(); chat.update(state); motionStudio.update(state.jobs); await studio.update(state.jobs); }
 const layerLabels = { L1: 'Facts & decisions', L2: 'Summary', L3: 'Preference' };
 function memoryOption(value, text) { const option = node('option', text); option.value = value; return option; }
 function memoryLabel(text, input) { const label = node('label', text); label.append(input); return label; }
@@ -742,6 +744,233 @@ $('save-config').onclick = action(async () => {
   await chat.loadThreads().catch(error => { $('notice').textContent = error.message; });
   showTab(initialToken === 'about' ? 'about' : Object.hasOwn(titles, saved.lastView) ? saved.lastView : 'home');
   await providerPicker.loadConfig(); await providerPicker.refreshProviders(); } catch (e) { $('notice').textContent = e.message; } setInterval(() => refresh().catch(e => { $('notice').textContent = e.message; }), 2000); })();
+
+// New agent: a short form that creates a definition, then opens it in the editor
+// so skills, a model profile and memory can be added there.
+function showAgentBuilder(open) {
+  $('agent-builder').hidden = !open;
+  $('new-agent').setAttribute('aria-expanded', String(open));
+  if (open) { $('agent-import').hidden = true; $('agent-builder-status').textContent = ''; $('new-agent-name').focus(); }
+}
+$('new-agent').onclick = () => showAgentBuilder($('agent-builder').hidden);
+$('new-agent-cancel').onclick = () => { $('agent-builder').reset(); showAgentBuilder(false); $('new-agent').focus(); };
+$('agent-builder').onsubmit = action(async () => {
+  const status = $('agent-builder-status');
+  const definition = { version: 1, name: $('new-agent-name').value.trim(), instructions: $('new-agent-instructions').value.trim(), permissions: { read: true, write: $('new-agent-write').checked } };
+  status.textContent = 'Creating the agent…';
+  let agent;
+  try { agent = await api('agents', 'POST', definition); }
+  catch (error) { status.textContent = error.message; return; }
+  await refresh();
+  $('agent-builder').reset(); showAgentBuilder(false); $('new-agent').focus();
+  if (agentEditor.busy || agentEditor.dirty) { $('agent-library-status').textContent = `Created ${agent.name}. Save or reload the agent you are editing, then select ${agent.name} to add skills, a model profile or memory.`; return; }
+  agentEditor.select(agent); renderAgentEditor(); renderLoadout(agent); await loadProjectMemories(true);
+  $('agent-library-status').textContent = `Created ${agent.name}. Its definition is open in Agent definition: add skills, a model profile or memory, then save.`;
+});
+// ---- Downloaded agents, skill folders and MCP tools ----------------------
+// Each is previewed first; nothing is added until the person confirms.
+let agentImport = null, skillUpload = null, mcpServers = {};
+const commaList = value => value.split(',').map(item => item.trim()).filter(Boolean);
+$('import-agent').onclick = () => $('import-agent-file').click();
+$('import-agent-file').onchange = action(async () => {
+  const file = $('import-agent-file').files[0];
+  $('import-agent-file').value = '';
+  if (!file) return;
+  if (file.size > 200000) throw new Error('Agent files must be under 200 KB.');
+  const content = await file.text();
+  const preview = await api('agents/import/preview', 'POST', { fileName: file.name, content });
+  agentImport = { fileName: file.name, content };
+  showAgentBuilder(false);
+  $('agent-import').hidden = false;
+  $('agent-import-source').textContent = `From ${file.name}: ${preview.format === 'nexuside-json' ? 'a NexusIDE agent file' : 'Markdown instructions from another tool'}.`;
+  $('agent-import-name').value = preview.name;
+  $('agent-import-instructions').textContent = preview.instructions.length >= 1200 ? `${preview.instructions}…` : preview.instructions;
+  const asked = [preview.requested.write && 'propose file changes', preview.requested.execute && 'run commands'].filter(Boolean);
+  const labels = { mcp: 'MCP tool connections', applications: 'application access', provider: 'its model choice', memory: 'memory settings', memoryLoadout: 'memory settings' };
+  const removed = [...new Set(preview.removed.map(key => labels[key]))];
+  const missing = preview.skills.filter(skill => !skill.installed).map(skill => skill.name);
+  const notes = [
+    asked.length && `The file asks to ${asked.join(' and ')}. Tick below only what you want to allow.`,
+    preview.mentionedTools.length && `It names tools from another app (${preview.mentionedTools.join(', ')}). Those do not carry over; tick below what it may do here.`,
+    removed.length && `Left out for safety: ${removed.join(', ')}. Connect these yourself after adding it.`,
+    missing.length && `It uses skills you do not have yet: ${missing.join(', ')}. Import them in Skill Foundry.`,
+    preview.exists && `You already have an agent called ${preview.name}. Choose another name above.`,
+  ].filter(Boolean);
+  $('agent-import-notes').replaceChildren(...notes.map(text => node('li', text)));
+  $('agent-import-write').checked = false; $('agent-import-execute').checked = false;
+  $('agent-import-status').textContent = '';
+  $('agent-import-name').focus();
+});
+$('agent-import-cancel').onclick = () => { agentImport = null; $('agent-import').hidden = true; $('import-agent').focus(); };
+$('agent-import').onsubmit = action(async () => {
+  if (!agentImport) return;
+  const status = $('agent-import-status');
+  status.textContent = 'Adding the agent…';
+  let result;
+  try { result = await api('agents/import', 'POST', { ...agentImport, name: $('agent-import-name').value.trim(), allow: { write: $('agent-import-write').checked, execute: $('agent-import-execute').checked } }); }
+  catch (error) { status.textContent = error.message; return; }
+  agentImport = null; $('agent-import').hidden = true;
+  await refresh(); $('import-agent').focus();
+  if (agentEditor.busy || agentEditor.dirty) { $('agent-library-status').textContent = `Added ${result.agent.name}. Save or reload the agent you are editing, then select ${result.agent.name}.`; return; }
+  agentEditor.select(result.agent); renderAgentEditor(); renderLoadout(result.agent); await loadProjectMemories(true);
+  $('agent-library-status').textContent = `Added ${result.agent.name}. It is open in Agent definition, where you can connect skills and MCP tools.`;
+});
+
+// Skills and MCP servers for the agent in the editor: checkboxes that edit the draft.
+function renderAgentConnections() {
+  let definition = null;
+  try { definition = JSON.parse($('agent-editor').value); } catch {}
+  $('agent-connections').disabled = agentEditor.loading || agentEditor.busy || !agentEditor.name || !definition;
+  const group = (container, available, chosen, key, empty) => container.replaceChildren(...(available.length ? available.map(name => {
+    const label = node('label', undefined, 'check'), box = node('input');
+    box.type = 'checkbox'; box.value = name; box.checked = chosen.includes(name); box.dataset.connection = key;
+    label.append(box, ` ${name}`);
+    return label;
+  }) : [node('p', empty, 'helper')]));
+  const chosenSkills = definition?.skills || [], chosenMcp = definition?.mcp || [];
+  group($('agent-skill-options'), [...new Set([...(state?.skills || []).map(skill => skill.name), ...chosenSkills])], chosenSkills, 'skills', 'No skills yet. Import one in Skill Foundry.');
+  group($('agent-mcp-options'), [...new Set([...Object.keys(mcpServers), ...chosenMcp])], chosenMcp, 'mcp', 'No MCP servers yet. Add one in Connections.');
+}
+$('agent-connections').addEventListener('change', event => {
+  const box = event.target;
+  if (!box.dataset?.connection) return;
+  const definition = JSON.parse($('agent-editor').value), key = box.dataset.connection, chosen = new Set(definition[key] || []);
+  if (box.checked) chosen.add(box.value); else chosen.delete(box.value);
+  if (chosen.size) definition[key] = [...chosen]; else delete definition[key];
+  agentEditor.draft = JSON.stringify(definition, null, 2);
+  renderAgentEditor();
+});
+
+$('import-skill').onclick = () => $('import-skill-folder').click();
+async function asBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+$('import-skill-folder').onchange = action(async () => {
+  const chosen = [...$('import-skill-folder').files];
+  $('import-skill-folder').value = '';
+  if (!chosen.length) return;
+  if (chosen.length > 500) throw new Error('A skill folder can have at most 500 files.');
+  if (chosen.reduce((sum, file) => sum + file.size, 0) > 10_000_000) throw new Error('A skill folder must be under 10 MB.');
+  // Paths inside the chosen folder, without the folder's own name.
+  const folderName = (chosen[0].webkitRelativePath || '').split('/')[0] || 'skill folder', files = {};
+  for (const file of chosen) files[file.webkitRelativePath ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name] = await asBase64(file);
+  $('skill-library-status').textContent = 'Scanning the skill…';
+  const preview = await api('skills/upload/preview', 'POST', { folderName, files });
+  skillUpload = { folderName, files };
+  const verdicts = { 'no-known-indicators': 'The scan found nothing known to be risky.', 'review-recommended': 'The scan found things worth reviewing before you import it.', 'high-risk-indicators': 'The scan found high-risk patterns. Read them before importing.', 'incomplete-review': 'The scan could not check everything. Review the files yourself.' };
+  const counts = preview.scan.counts;
+  $('skill-library-status').textContent = '';
+  $('skill-import').hidden = false;
+  $('skill-import-summary').textContent = `${preview.name}: ${preview.description} (${preview.fileCount} ${preview.fileCount === 1 ? 'file' : 'files'}, ${Math.max(1, Math.round(preview.bytes / 1024))} KB)`;
+  $('skill-import-verdict').textContent = `${verdicts[preview.scan.verdict] || preview.scan.verdict} Findings: ${counts.high} high, ${counts.medium} medium, ${counts.low} low. A scan is a guide, not a guarantee.`;
+  $('skill-import-findings').replaceChildren(...preview.scan.findings.slice(0, 12).map(finding => node('li', `${finding.severity}: ${finding.title} (${finding.file}${finding.line ? `:${finding.line}` : ''})`)));
+  const risky = preview.scan.verdict === 'high-risk-indicators';
+  $('skill-import-confirm-row').hidden = !risky; $('skill-import-confirm').checked = false;
+  $('skill-import-submit').disabled = risky || preview.exists;
+  $('skill-import-status').textContent = preview.exists ? `A skill called ${preview.name} is already installed.` : '';
+  (preview.exists ? $('skill-import-cancel') : risky ? $('skill-import-confirm') : $('skill-import-submit')).focus();
+});
+$('skill-import-confirm').onchange = () => { $('skill-import-submit').disabled = !$('skill-import-confirm').checked; };
+$('skill-import-cancel').onclick = () => { skillUpload = null; $('skill-import').hidden = true; $('import-skill').focus(); };
+$('skill-import').onsubmit = action(async () => {
+  if (!skillUpload || $('skill-import-submit').disabled) return;
+  $('skill-import-status').textContent = 'Importing the skill…';
+  let skill;
+  try { skill = await api('skills/upload', 'POST', skillUpload); }
+  catch (error) { $('skill-import-status').textContent = error.message; return; }
+  skillUpload = null; $('skill-import').hidden = true;
+  await refresh(); $('import-skill').focus();
+  $('skill-library-status').textContent = `Imported ${skill.name}. Connect it to an agent in Agents & teams.`;
+});
+
+async function loadMcp() { mcpServers = (await api('config')).mcp || {}; renderMcp(); renderAgentConnections(); }
+function renderMcp() {
+  const names = Object.keys(mcpServers);
+  $('mcp-empty').hidden = names.length > 0;
+  $('mcp-list').replaceChildren(...names.map(name => {
+    const definition = mcpServers[name], item = node('li', undefined, 'mcp-item'), head = node('div', undefined, 'mcp-head');
+    item.dataset.server = name;
+    head.append(node('strong', name), node('small', definition.transport === 'http' ? definition.url : [definition.command, ...(definition.args || [])].join(' ')));
+    const allowed = node('p', definition.tools.length ? `Agents may use: ${definition.tools.join(', ')}.` : 'No tools allowed yet. Check the connection to choose them.', 'helper');
+    const status = node('p', '', 'helper'), tools = node('div', undefined, 'mcp-tools'), actions = node('div', undefined, 'editor-actions');
+    status.setAttribute('role', 'status'); tools.hidden = true;
+    const check = node('button', 'Check connection'), remove = node('button', 'Remove', 'text-button');
+    check.type = remove.type = 'button'; check.dataset.mcpCheck = name;
+    check.onclick = action(async () => {
+      status.textContent = 'Connecting…'; check.disabled = true;
+      try {
+        const result = await api(`mcp/${encodeURIComponent(name)}/check`, 'POST', {});
+        const set = node('fieldset');
+        set.append(node('legend', 'Tools agents may use'));
+        for (const tool of result.tools) {
+          const label = node('label', undefined, 'check'), box = node('input');
+          box.type = 'checkbox'; box.value = tool.name; box.checked = definition.tools.includes(tool.name);
+          label.append(box, ` ${tool.name}`);
+          if (tool.description) label.append(node('small', ` ${tool.description}`));
+          set.append(label);
+        }
+        const save = node('button', 'Save allowed tools', 'primary');
+        save.type = 'button';
+        save.onclick = action(async () => {
+          const chosen = [...set.querySelectorAll('input:checked')].map(box => box.value);
+          await api(`mcp/${encodeURIComponent(name)}`, 'PUT', { definition: { ...definition, tools: chosen } });
+          await loadMcp();
+          $('mcp-list-status').textContent = chosen.length ? `Saved. Agents connected to ${name} may use ${chosen.join(', ')}.` : `Saved. Agents connected to ${name} may use none of its tools.`;
+        });
+        tools.replaceChildren(set, save); tools.hidden = false;
+        status.textContent = `Connected. It offers ${result.tools.length} ${result.tools.length === 1 ? 'tool' : 'tools'}; tick the ones agents may use.`;
+        if ($('mcp-list-status').textContent.endsWith('Checking the connection…')) $('mcp-list-status').textContent = `Saved ${name}. Tick the tools agents may use, then select Save allowed tools.`;
+      } catch (error) {
+        status.textContent = `Could not connect: ${error.message}`;
+        if ($('mcp-list-status').textContent.endsWith('Checking the connection…')) $('mcp-list-status').textContent = `Saved ${name}, but the connection check failed. The reason is under the server.`;
+      }
+      finally { check.disabled = false; }
+    });
+    let confirming = false;
+    remove.onclick = action(async () => {
+      if (!confirming) { confirming = true; remove.textContent = 'Confirm remove'; setTimeout(() => { confirming = false; remove.textContent = 'Remove'; }, 5000); return; }
+      const result = await api(`mcp/${encodeURIComponent(name)}`, 'DELETE');
+      await loadMcp();
+      $('mcp-list-status').textContent = result.usedBy.length ? `Removed ${name}. These agents listed it and can no longer use it: ${result.usedBy.join(', ')}.` : `Removed ${name}.`;
+      $('mcp-add').focus();
+    });
+    actions.append(check, remove);
+    item.append(head, allowed, actions, tools, status);
+    return item;
+  }));
+}
+function showMcpForm(open) {
+  $('mcp-form').hidden = !open;
+  $('mcp-add').setAttribute('aria-expanded', String(open));
+  if (open) { $('mcp-status').textContent = ''; $('mcp-name').focus(); }
+}
+function syncMcpTransport() {
+  const http = document.querySelector('input[name="mcp-transport"]:checked').value === 'http';
+  $('mcp-http-fields').hidden = !http; $('mcp-stdio-fields').hidden = http;
+  $('mcp-command').required = !http; $('mcp-url').required = http;
+}
+for (const radio of document.querySelectorAll('input[name="mcp-transport"]')) radio.onchange = syncMcpTransport;
+$('mcp-add').onclick = () => showMcpForm($('mcp-form').hidden);
+$('mcp-cancel').onclick = () => { $('mcp-form').reset(); syncMcpTransport(); showMcpForm(false); $('mcp-add').focus(); };
+$('mcp-form').onsubmit = action(async () => {
+  const name = $('mcp-name').value.trim(), http = document.querySelector('input[name="mcp-transport"]:checked').value === 'http';
+  if (Object.hasOwn(mcpServers, name)) { $('mcp-status').textContent = `There is already a server called ${name}. Choose another name.`; return; }
+  const envKeys = commaList($('mcp-env').value), keyEnv = $('mcp-key').value.trim();
+  const definition = http
+    ? { transport: 'http', url: $('mcp-url').value.trim(), tools: [], ...(keyEnv ? { keyEnv } : {}) }
+    : { command: $('mcp-command').value.trim(), args: $('mcp-args').value.split('\n').map(arg => arg.trim()).filter(Boolean), tools: [], ...(envKeys.length ? { envKeys } : {}) };
+  $('mcp-status').textContent = 'Saving…';
+  try { await api(`mcp/${encodeURIComponent(name)}`, 'PUT', { definition }); }
+  catch (error) { $('mcp-status').textContent = error.message; return; }
+  $('mcp-form').reset(); syncMcpTransport(); showMcpForm(false);
+  await loadMcp();
+  $('mcp-list-status').textContent = `Saved ${name}. Checking the connection…`;
+  [...$('mcp-list').querySelectorAll('[data-mcp-check]')].find(button => button.dataset.mcpCheck === name)?.click();
+});
+loadMcp().catch(() => {});
 
 $('install-agent-library').onclick = action(async () => {
   const result = await api('agent-library', 'POST', {});

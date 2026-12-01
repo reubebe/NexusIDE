@@ -61,11 +61,43 @@ export async function readSkillBundle(directory) {
   return { files, meta, instructions };
 }
 
+/**
+ * Check an uploaded skill folder (relative path -> base64 contents) with the
+ * same limits as a folder read from disk: 500 files, 10 MB, SKILL.md at the top.
+ */
+export function readUploadedSkill(upload) {
+  if (!upload || typeof upload !== 'object' || Array.isArray(upload)) throw new Error('Choose a skill folder.');
+  const entries = Object.entries(upload).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  if (!entries.length) throw new Error('The skill folder is empty.');
+  if (entries.length > 500) throw new Error('Skill exceeds 500 files/directories.');
+  const files = Object.create(null);
+  let size = 0;
+  for (const [relative, data] of entries) {
+    const parts = relative.split('/');
+    if (!relative || relative.length > 500 || relative.startsWith('/') || /[\\\0]/.test(relative) || parts.some(part => !part || part === '.' || part === '..')) throw new Error(`Unsafe file path in the skill folder: ${relative.slice(0, 80)}`);
+    if (parts.includes('.git')) continue;
+    if (typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error('Invalid skill upload.');
+    size += Buffer.byteLength(data, 'base64');
+    if (size > 10_000_000) throw new Error('Skill exceeds 10 MB.');
+    files[relative] = data;
+  }
+  if (!files['SKILL.md']) throw new Error('The folder needs a SKILL.md file at its top level.');
+  const { meta, instructions } = parseSkill(Buffer.from(files['SKILL.md'], 'base64').toString('utf8'));
+  return { files, meta, instructions };
+}
+
+export async function importUploadedSkill(root, upload, provenance = {}) {
+  return saveSkill(root, readUploadedSkill(upload), provenance);
+}
+
 export async function importSkill(root, directory, provenance = {}) {
-  const { files, meta, instructions } = await readSkillBundle(directory);
+  return saveSkill(root, await readSkillBundle(directory), { ...provenance, source: provenance.source || path.resolve(directory) });
+}
+
+async function saveSkill(root, { files, meta, instructions }, provenance) {
   const digest = createHash('sha256').update(JSON.stringify(files)).digest('hex');
   const scan = scanSkillFiles(files);
-  const record = { name: meta.name, description: meta.description, meta, instructions, files, digest, scan, source: provenance.source || path.resolve(directory), revision: provenance.revision || null, license: provenance.license || null, imported: new Date().toISOString(), compatibility: 'instructions-and-resources', warnings: ['Scripts are stored as resources, never executed by import.', 'Skill allowed-tools and hooks do not grant permissions.', 'Static scan findings are indicators, not a safety guarantee.'] };
+  const record = { name: meta.name, description: meta.description, meta, instructions, files, digest, scan, source: provenance.source || null, revision: provenance.revision || null, license: provenance.license || null, imported: new Date().toISOString(), compatibility: 'instructions-and-resources', warnings: ['Scripts are stored as resources, never executed by import.', 'Skill allowed-tools and hooks do not grant permissions.', 'Static scan findings are indicators, not a safety guarantee.'] };
   await writeState(root, 'skills', `${meta.name}.json`, record, { exclusive: true });
   return { ...record, files: Object.keys(files) };
 }

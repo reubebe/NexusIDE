@@ -708,17 +708,31 @@ The default library contains 35 definitions. Names such as architect, coder,
 reviewer, tester, ui-reviewer and security-reviewer serve different tasks. Read the
 actual definition: its name alone does not establish which tools it receives.
 
-### 4.2 Customize a role
+### 4.2 Create or customize a role
 
 ![Actual Agents screen showing the role editor, read and write settings, and agent-specific memory selection controls with layers and bounded context.](assets/guide/agent-memory.png)
 
-1. Open **Agents** and choose an agent.
+To create an agent, open **Agents & teams** and select **New agent**. Give it a
+name (lowercase letters, numbers and hyphens), describe what it should do, and
+tick **It can propose file changes** if it should be able to suggest edits. You
+approve each change before it is written. Select **Create agent**: the new agent
+opens in **Agent definition**, where you can add skills, a model profile and
+memory. An existing agent is never replaced, so pick another name if it's taken.
+
+To change an existing agent:
+
+1. Open **Agents & teams** and choose an agent.
 2. Review instructions, permissions, optional skills, provider pin and external grants.
 3. Set its memory selection only if it should use memory.
 4. Select **Save agent**.
 
-Definitions live in `.nexus/agents/`. To add a new native role, save this as
-`audit-helper.json` and import it:
+To let an agent use a skill or an MCP server, tick it under **Skills and MCP tools
+for this agent**, then select **Save agent**. Import skills in **Skill Foundry**
+([6.2](#62-import-a-skill-directory)) and add MCP servers in **Connections**
+([section 8](#8-configure-mcp-tools)).
+
+Definitions live in `.nexus/agents/`. You can also write one yourself, save it as
+`audit-helper.json` and install it from the command line:
 
 ```json
 {
@@ -948,6 +962,26 @@ worktrees for you.
 
 ### 6.1 Import a native agent or foreign Markdown instructions
 
+To add an agent someone else made, download its file, open **Agents & teams** and
+select **Import agent…**. Choose a NexusIDE agent (`.json`) or Markdown instructions
+from another tool (`.md`, with or without YAML front matter).
+
+1. NexusIDE shows what the agent does and what the file asks for. Nothing is added yet.
+2. Rename it if you already have an agent with that name.
+3. It can always read project files. Tick **Propose file changes** or **Run
+   commands** only if you want to allow them; each change or command still waits
+   for your approval.
+4. Select **Add agent**. It opens in **Agent definition**, where you can connect
+   skills and MCP tools.
+
+Tools, model choices, MCP connections and application access named in the file
+are never applied: the preview lists what was left out, and you connect what you
+want yourself. Skills it names are kept; the preview shows any you still need to
+import. Where the agent came from and its file's SHA-256 are recorded in
+`.nexus/imports/`.
+
+From the command line:
+
 ```sh
 nexus install /absolute/path/native-agent.json
 nexus import /absolute/path/foreign-agent.md
@@ -962,6 +996,16 @@ merely because their instructions were imported. Inspect the resulting definitio
 and add only the grants you intend to support.
 
 ### 6.2 Import a skill directory
+
+To add a skill someone else made, download its folder (it needs `SKILL.md` at the
+top), open **Skill Foundry** and select **Import a skill folder…**. NexusIDE scans
+every file and shows the findings before anything is imported; nothing in the
+folder runs. If the scan finds high-risk patterns, you have to tick that you read
+them before **Import skill** becomes available. Then tick the skill for each agent
+that should use it in **Agents & teams**. The same limits apply as on the command
+line: up to 500 files and 10 MB, with no links to other places on disk.
+
+The command line gives the same checks with more detail:
 
 A skill package contains `SKILL.md` and may include scripts, references, or other
 resources. `SKILL.md` needs YAML frontmatter with a valid `name` and `description`.
@@ -1209,7 +1253,33 @@ MCP connects separately configured tools to an agent. Use a narrow allowlist;
 an empty tool list exposes no tools. Connections are made when assigned and
 approved, rather than when Nexus merely opens the configuration page.
 
-Example structure to **merge into an existing config**:
+**In the app:** open **Connections** and, under **MCP tools**, select **Add MCP server**.
+
+1. Give it a name, then choose **A program on this computer** (its full path and
+   arguments, one per line) or **A web address** (HTTPS, or HTTP on this computer).
+2. Select **Save and check connection**. NexusIDE starts the server once, lists the
+   tools it offers and disconnects. No tool is called.
+3. Tick the tools agents may use and select **Save allowed tools**.
+4. In **Agents & teams**, tick the server for each agent that should use it and
+   select **Save agent**.
+
+During a task NexusIDE asks before it connects to the server and before each tool
+call. VS Code, Cursor and Zed show the same requests in their chat.
+
+Many MCP servers are npm packages. Install one into a folder you choose, then use
+NexusIDE's own Node.js as the program and the server's script as the first
+argument, because apps opened from Finder don't see your shell's PATH:
+
+```sh
+npm install --prefix ~/mcp-servers @modelcontextprotocol/server-everything
+```
+
+| Field | Value |
+| --- | --- |
+| Program | `/Applications/NexusIDE.app/Contents/Resources/runtime/bin/node` |
+| Arguments | `~/mcp-servers/node_modules/@modelcontextprotocol/server-everything/dist/index.js` written out in full, then `stdio` |
+
+**By editing the configuration:** merge this structure into an existing config:
 
 ```json
 {
@@ -1496,6 +1566,10 @@ retained terminal output or screenshots.
 
 ![Editor-connection diagram showing the VS Code and Cursor chat panel and commands, Zed ACP or tasks, and terminal or desktop interfaces converging on the same project's Nexus runtime and state.](assets/guide/editor-bridges.svg)
 
+Agents, skills and MCP servers you add in the app are available in every editor
+connection below, because they all use the same project. Approvals for file
+changes, MCP connections and tool calls appear in the editor's chat.
+
 ### 13.1 Use any editor's terminal
 
 Open your project in the editor, then in its integrated terminal:
@@ -1523,7 +1597,7 @@ The NexusIDE extension adds a chat panel and a few commands to VS Code and
 Cursor. It runs your agents through the NexusIDE app, so the editor uses the same
 agents, model connections, approvals and history as the app, with no settings.
 
-![The NexusIDE chat panel in VS Code: an agent picker and New chat button at the top, a question from you, the architect agent's reply, and the message box with a Send button.](assets/guide/vscode-chat.png)
+![The NexusIDE chat panel in VS Code: an agent picker and New agent button at the top, a question from you, the architect agent's reply, and the message box with New chat and Send buttons.](assets/guide/vscode-chat.png)
 
 *The chat panel, drawn from the extension's own code in VS Code's Dark Modern
 colours. The reply is an offline demo reply: scripted, with no AI model.*
@@ -1562,6 +1636,10 @@ extension file (`.vsix`). In your editor, open **Extensions**, choose
 5. When an agent wants to change a file, the panel shows what it wants to do with
    **Allow once** and **Decline** buttons. Nothing is written until you choose.
    Agents can't run terminal commands from the chat.
+6. To make your own agent, select **New agent** at the top of the panel. Give it a
+   name, describe what it should do, choose whether it can propose file changes,
+   and select **Create agent**. It's selected straight away, so your next message
+   goes to it.
 
 The first message in a folder NexusIDE hasn't seen before sets the folder up, as
 the desktop app does: it adds the starter agents to the folder's `.nexus`
