@@ -68,7 +68,10 @@ export async function connectMcp(root, agent, approve, signal, workspaceRoot = r
         if (!cursor) break;
       }
     }
-    return { tools, close, async call(alias, args, { signal: callSignal } = {}) {
+    return { tools, close,
+      /** The server and tool behind an alias, in words people recognise. */
+      label(alias) { const route = routes.get(alias); return route ? `${route.server}/${route.name}` : undefined; },
+      async call(alias, args, { signal: callSignal } = {}) {
       const route = routes.get(alias);
       if (!route) throw new Error('MCP tool not granted.');
       if ((await approve({ type: 'mcp-call', server: route.server, tool: route.name, args })) !== true) return 'MCP call declined.';

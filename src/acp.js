@@ -72,7 +72,7 @@ export async function startAcp({ demo = false, allowCommands = false, input = pr
         const config = await loadConfig(session.root);
         const run = await runAgent({ root: session.root, agent, task: prompt.map(c => c.text).join('\n'), provider: await routeProvider(session.root, agent, { demo }), resume: session.lastRuns.get(agent.name), approve, signal: controller.signal, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000, onEvent: event => {
           if (event.type === 'text') update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: event.text } });
-          else if (event.type === 'tool') update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `\nUsing ${event.name}…\n` } });
+          else if (event.type === 'tool') update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `\nUsing ${event.label || event.name}…\n` } });
         } });
         session.lastRuns.set(agent.name, run.id);
         await updates; if (updateError) throw updateError;

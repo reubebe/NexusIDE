@@ -84,4 +84,6 @@ test('oversized MCP results remain bounded and preserve failures through the run
   const saved = await readState(root, 'runs', (await listState(root, 'runs'))[0]);
   assert.equal(saved.status, 'failed');
   assert.equal(saved.events.filter(event => event.type === 'repeated-tool-failure').length, 1);
+  // People see the server and tool, not the internal alias.
+  assert.ok(saved.events.some(event => event.type === 'tool-dispatch' && event.label?.startsWith('fixture/')), JSON.stringify(saved.events.filter(event => event.type === 'tool-dispatch')));
 });

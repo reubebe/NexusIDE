@@ -1,9 +1,18 @@
 // Approval prompts stay reachable from every workspace. Polling must neither
 // steal focus nor replace a prompt while someone is reading or deciding it.
+/** Plain-words text for MCP approval requests, shared with the chat. */
+export function mcpApprovalText(request) {
+  if (request?.type === 'mcp-connect') return request.transport === 'http'
+    ? `connect to MCP server ${request.name} at ${request.url}`
+    : `connect to MCP server ${request.name}, which starts ${[request.command, ...(request.args || [])].join(' ')}`;
+  if (request?.type === 'mcp-call') return `use MCP tool ${request.server}/${request.tool}`;
+  return null;
+}
+
 export function createApprovalView({ container, summary, review, showWorkspace, decide, notice, fallback }) {
   const panels = new Map();
-  const describe = request => request.path ? `write to ${request.path}`
-    : request.command ? `run ${request.command}` : request.type || 'requested action';
+  const describe = request => mcpApprovalText(request) || (request.path ? `write to ${request.path}`
+    : request.command ? `run ${request.command}` : request.type || 'requested action');
   review.onclick = () => { showWorkspace(); container.querySelector('h3')?.focus(); };
   return approvals => {
     const active = document.activeElement;

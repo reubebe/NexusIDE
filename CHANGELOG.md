@@ -50,6 +50,7 @@ Conversation-first workspace, built on the existing runtime. Evidence and test r
 
 ### Fixed
 
+- MCP tools showed their internal alias (such as `mcp_everything_1`) in the chat, editors and run records; they now show the server and tool, such as `everything/get-sum`. Approval headings for MCP connections and calls read in words in the chat, Action review and editors, and the connection request names the program it starts. The status bar showed "No default model route" right after launch until the next refresh.
 - Keys saved in the Keychain from Connections reached only the desktop app and `nexus serve`, so a cloud key saved in the app failed from Zed, the VS Code launcher or a terminal run. Every command that can call a model now loads them. A key already exported in the shell still takes precedence.
 - VS Code closed the launcher's terminal tab as soon as a command finished, so an agent's answer disappeared the moment it printed. The tab now stays open with a short note on how the command ended, and any key closes it.
 - **NexusIDE: Run Agent** in a folder that wasn't set up showed a raw `ENOENT` error. It now sets the folder up first, as the desktop app does when it opens a folder.

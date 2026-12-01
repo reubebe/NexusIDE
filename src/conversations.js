@@ -207,7 +207,7 @@ export function threadGraph(thread, runs) {
     const pending = new Map();
     for (const event of run.events || []) {
       if (event.type === 'tool-dispatch') {
-        const node = { id: `${turn.id}:${event.callId}`, kind: 'tool', label: event.name, state: event.granted ? 'requested' : 'blocked', runId: run.id, sequence: event.sequence, at: event.at };
+        const node = { id: `${turn.id}:${event.callId}`, kind: 'tool', label: event.label || event.name, state: event.granted ? 'requested' : 'blocked', runId: run.id, sequence: event.sequence, at: event.at };
         pending.set(event.callId, node); nodes.push(node); edges.push({ from: turn.id, to: node.id, relation: 'dispatch' });
       } else if (event.type === 'approval' && pending.has(event.callId)) {
         pending.get(event.callId).state = event.allowed ? 'approved' : 'blocked';

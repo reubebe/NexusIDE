@@ -131,8 +131,9 @@ export async function runAgent({ root, stateRoot = root, agent, task, provider, 
         signal?.throwIfAborted();
         activeCall = { callId: call.id, argumentsDigest: createHash('sha256').update(JSON.stringify(call.args)).digest('hex') };
         const needsApproval = !['read_file','list_files','search_code','git_status','git_diff','read_skill','search_memory','list_board_tasks','get_board_task'].includes(call.name);
-        emit({ type: 'tool-dispatch', ...activeCall, name: call.name, granted: tools.some(t => t.name === call.name), requiresApproval: needsApproval });
-        emit({ type: 'tool', name: call.name });
+        const label = mcp?.label?.(call.name);
+        emit({ type: 'tool-dispatch', ...activeCall, name: call.name, ...(label ? { label } : {}), granted: tools.some(t => t.name === call.name), requiresApproval: needsApproval });
+        emit({ type: 'tool', name: call.name, ...(label ? { label } : {}) });
         let content, threw = false;
         approvalDenied = false; execution.attempted++;
         try {

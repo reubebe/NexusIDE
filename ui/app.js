@@ -171,7 +171,11 @@ $('chat-side-toggle').onclick = () => {
   layout.classList.toggle('show-side', open); $('chat-side-toggle').setAttribute('aria-expanded', String(open));
   if (open) $('chat-search').focus();
 };
-async function loadProjectConfig() { try { projectConfig = await api('config'); await home?.refreshConfig(); } catch { /* keep the last known configuration */ } }
+async function loadProjectConfig() {
+  try { projectConfig = await api('config'); await home?.refreshConfig(); } catch { /* keep the last known configuration */ }
+  // The status bar may have been drawn before the configuration arrived.
+  if (state) shell?.updateStatus({ state, config: projectConfig, demo: currentDemo() });
+}
 // Which demo switch applies depends on the view; the status bar shows it.
 function currentDemo() {
   const view = $('app-shell').dataset.view;

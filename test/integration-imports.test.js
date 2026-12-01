@@ -9,6 +9,7 @@ import { defaults, installAgent } from '../src/agents.js';
 import { listSkills } from '../src/skills.js';
 import { loadConfig } from '../src/config.js';
 import { approvalTitle } from '../src/acp.js';
+import { mcpApprovalText } from '../ui/approvals.js';
 import { startServer } from '../src/server.js';
 
 const b64 = text => Buffer.from(text).toString('base64');
@@ -132,4 +133,9 @@ test('editors (VS Code chat, Zed) see imported agents and approve MCP connection
   assert.ok(asked.includes('Connect to MCP server echo-server'), JSON.stringify(asked));
   assert.equal(approvalTitle({ path: 'NOTES.md' }), 'Write NOTES.md');
   assert.equal(approvalTitle({ type: 'mcp-call', server: 'echo-server', tool: 'echo' }), 'Use MCP tool echo-server/echo');
+  // The dashboard's chat and Action review use the same words.
+  assert.equal(mcpApprovalText({ type: 'mcp-connect', name: 'echo-server', command: '/bin/node', args: ['server.js', 'stdio'] }), 'connect to MCP server echo-server, which starts /bin/node server.js stdio');
+  assert.equal(mcpApprovalText({ type: 'mcp-connect', name: 'web', transport: 'http', url: 'https://example.com/mcp' }), 'connect to MCP server web at https://example.com/mcp');
+  assert.equal(mcpApprovalText({ type: 'mcp-call', server: 'echo-server', tool: 'echo' }), 'use MCP tool echo-server/echo');
+  assert.equal(mcpApprovalText({ path: 'NOTES.md' }), null);
 });
