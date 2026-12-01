@@ -12,9 +12,9 @@ Build a team of specialized AI agents for coding and research—with shared proj
 
 > **Development preview:** a working local prototype, not a production-certified release. Agent portability and model support depend on the available adapters; see [compatibility and implementation boundaries](docs/architecture.md).
 
-[![NexusIDE Chat view with a conversation list, an agent reply, a proposed handoff to a reviewer and a run graph drawn from recorded events.](docs/assets/guide/chat.png)](docs/user-guide.md)
+[![NexusIDE in the Graphite theme: the technical-writer agent asks to use the MCP tool everything/get-sum with the inputs 7 and 35, and the request waits for approval in the conversation and in Action review.](docs/assets/screenshots/tool-call-graphite.png)](docs/user-guide.md)
 
-*The actual NexusIDE dashboard, using synthetic demonstration data. Start with a task, follow the work, and review requested actions. The macOS app uses the same interface.*
+*The NexusIDE app in the Graphite theme, running a local model on a demo project: the agent asks to use an MCP tool, and nothing runs until you approve it. The macOS app and the browser dashboard share this interface.*
 
 ## Why NexusIDE?
 
