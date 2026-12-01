@@ -34,7 +34,7 @@ Conversation-first workspace, built on the existing runtime. Evidence and test r
 - Code map setup now uses codebase-memory-mcp's shared index folder, with index names unique per project, so several projects no longer compete for the tool's one-folder rule. **Remove this project's index** deletes only the current project's indexes, and **Change setup…** moves an older per-project setup to the shared folder.
 - `scripts/memory-benchmark.js` runs a held-out memory benchmark with cross-project, private-scope, deletion and stale-revision traps. Experimental memory models such as MeMo stay off unless a research flag is passed.
 - `scripts/verify-live-evidence.js` (needs `--approve-network`) and `scripts/verify-live-streaming.js` check the real services. Their receipts are in `docs/evidence/2026-11-27/`.
-- **Editor setup from the installed app.** The VS Code launcher (it also runs in Cursor) finds NexusIDE in Applications and uses the app's bundled Node runtime and command line, so it needs no settings; `nexuside.cliPath` and `nexuside.nodePath` still take precedence. Version 0.3.1 packages as a VSIX for a normal install. The editor guide adds a two-line `nexus` command that runs the installed app, and its Zed example now uses the app's paths.
+- **Editor setup from the installed app.** The VS Code launcher (it also runs in Cursor) finds NexusIDE in Applications and uses the app's bundled Node runtime and command line, so it needs no settings; `nexuside.cliPath` and `nexuside.nodePath` still take precedence. Version 0.3.3 packages as a VSIX for a normal install. The editor guide adds a two-line `nexus` command that runs the installed app, and its Zed example now uses the app's paths.
 
 ### Changed
 
@@ -48,6 +48,7 @@ Conversation-first workspace, built on the existing runtime. Evidence and test r
 
 - Keys saved in the Keychain from Connections reached only the desktop app and `nexus serve`, so a cloud key saved in the app failed from Zed, the VS Code launcher or a terminal run. Every command that can call a model now loads them. A key already exported in the shell still takes precedence.
 - VS Code closed the launcher's terminal tab as soon as a command finished, so an agent's answer disappeared the moment it printed. The tab now stays open with a short note on how the command ended, and any key closes it.
+- **NexusIDE: Run Agent** in a folder that wasn't set up showed a raw `ENOENT` error. It now sets the folder up first, as the desktop app does when it opens a folder.
 - A provider-owned key such as `OPENAI_API_KEY` could be sent to any base URL configured in a profile. It is now refused for endpoints other than that provider's own.
 - In the macOS app, links that open in a new window did nothing. User-activated HTTPS links now open in the default browser. The first fix only handled WebKit's new-window callback, which never ran because the navigation policy cancelled the request first; a click test in the installed app caught this, and the policy now hands approved links to the default browser itself.
 - Stopping a streamed reply kept reading tokens until the model finished; against a local model it took 9.5 seconds to settle. The stream reader is now cancelled at once (30 ms in the same test).

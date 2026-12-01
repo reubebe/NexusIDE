@@ -1,6 +1,7 @@
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const execFile = require('node:util').promisify(require('node:child_process').execFile);
 // The installed desktop app carries its own Node runtime and command line, so
 // the extension works without settings when NexusIDE is in Applications.
 // Explicit settings still take precedence.
@@ -36,7 +37,17 @@ function activate(context) {
     if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace first.');
     const folder = await chooseFolder();
     if (!folder) return;
-    const files = await fs.readdir(path.join(folder.uri.fsPath, '.nexus', 'agents'));
+    const agents = path.join(folder.uri.fsPath, '.nexus', 'agents');
+    let files;
+    try { files = await fs.readdir(agents); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      // Set the folder up first, as the desktop app does when it opens a folder.
+      const { cli, node } = await runtime(vscode.workspace.getConfiguration('nexuside'));
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Setting up ${folder.name} for NexusIDE…` },
+        () => execFile(node, [cli, 'init'], { cwd: folder.uri.fsPath, timeout: 120000 }));
+      files = await fs.readdir(agents);
+    }
     const available = files.filter(f => /^[a-z][a-z0-9-]*\.json$/.test(f)).map(f => f.slice(0, -5));
     const agent = request.agent && available.includes(request.agent) ? request.agent : await vscode.window.showQuickPick(available, { placeHolder: 'Choose a NexusIDE agent' });
     if (!agent) return;

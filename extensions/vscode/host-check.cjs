@@ -14,9 +14,13 @@ exports.run = async () => {
     const commands = await vscode.commands.getCommands(true);
     for (const command of ['nexuside.init', 'nexuside.runAgent', 'nexuside.dashboard']) assert.ok(commands.includes(command), command);
     assert.equal(vscode.workspace.isTrusted, true, 'Synthetic test workspace must be trusted.');
-    await vscode.commands.executeCommand('nexuside.init');
+    // Run Agent sets up a folder that has no NexusIDE agents yet, then runs.
     const workspace = vscode.workspace.workspaceFolders[0].uri.fsPath;
     const file = path.join(workspace, '.nexus', 'agents', 'architect.json');
+    await assert.rejects(fs.access(file), 'The synthetic workspace must start without agents.');
+    await vscode.commands.executeCommand('nexuside.runAgent', { agent: 'architect', task: 'Reply with the synthetic VS Code host verification.', demo: true });
+    await fs.access(file).catch(() => assert.fail('Run Agent must set up a folder without agents before running.'));
+    await vscode.commands.executeCommand('nexuside.init');
     let agent;
     for (let i = 0; i < 100; i++) {
       try { agent = JSON.parse(await fs.readFile(file, 'utf8')); break; }
@@ -27,13 +31,12 @@ exports.run = async () => {
     // The tab stays open after the command finishes, so its output can be read,
     // and a key press closes it.
     await new Promise(resolve => setTimeout(resolve, 2000));
-    const tab = vscode.window.terminals.find(terminal => terminal.name === 'NexusIDE' && !terminal.exitStatus);
+    const tab = vscode.window.terminals.filter(terminal => terminal.name === 'NexusIDE' && !terminal.exitStatus).at(-1);
     assert.ok(tab, 'The NexusIDE tab must stay open after the command finishes.');
     const closed = new Promise(resolve => { const watch = vscode.window.onDidCloseTerminal(terminal => { if (terminal === tab) { watch.dispose(); resolve(terminal.exitStatus); } }); });
     tab.sendText('x', false);
     const exit = await Promise.race([closed, new Promise(resolve => setTimeout(() => resolve(null), 5000))]);
     assert.equal(exit?.code, 0, 'A key press must close the NexusIDE tab.');
-    await vscode.commands.executeCommand('nexuside.runAgent', { agent: 'architect', task: 'Reply with the synthetic VS Code host verification.', demo: true });
     const settings = vscode.workspace.getConfiguration('nexuside');
     const stateModule = pathToFileURL(path.join(path.dirname(settings.get('cliPath')), 'state.js')).href;
     const readRuns = `const {recentState}=await import(process.argv[1]); console.log(JSON.stringify(await recentState(process.argv[2], 'runs', 10)));`;
@@ -50,7 +53,7 @@ exports.run = async () => {
     }
     assert.ok(completed, 'Run Agent command must complete a real CLI demo run.');
     report.verified = true;
-    report.checks = ['extension-activation', 'commands-registered', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history'];
+    report.checks = ['extension-activation', 'commands-registered', 'run-agent-sets-up-new-folder', 'trusted-workspace-initialization', 'real-cli-terminal-launch', 'tab-kept-open-until-key-press', 'interactive-run-agent-command', 'persisted-run-history'];
   } catch (error) { report.error = error.message; throw error; }
   finally {
     for (const terminal of vscode.window.terminals) terminal.dispose();
