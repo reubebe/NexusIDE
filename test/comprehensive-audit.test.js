@@ -14,12 +14,12 @@ import { auditRunRecord } from '../src/assurance.js';
 test('Docker containment accepts dot-prefixed children and still rejects parent escapes', () => {
   const root = path.resolve(os.tmpdir(), 'workspace');
   const image = 'fixture@sha256:' + 'a'.repeat(64);
-  const args = dockerArguments(root, path.join(root, '..cache'), 'node', ['--version'], image, 'fixture');
+  const args = dockerArguments(root, path.join(root, '..cache'), 'node', ['--version'], image, 'fixture', []);
   assert.equal(args[args.indexOf('--workdir') + 1], '/workspace/..cache');
   assert.ok(args.includes('--network=none'));
   assert.ok(args.includes('--pull=never'));
   for (const cwd of [path.dirname(root), root + '-sibling']) {
-    assert.throws(() => dockerArguments(root, cwd, 'node', [], image, 'fixture'), /Invalid sandbox workspace/);
+    assert.throws(() => dockerArguments(root, cwd, 'node', [], image, 'fixture', []), /Invalid sandbox workspace/);
   }
 });
 

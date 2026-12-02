@@ -261,5 +261,87 @@ await s.connect(new StdioServerTransport());
   await evaluate(`document.getElementById('save-agent').click()`);
   await until(`document.getElementById('save-agent').disabled`);
   checks.push('agent-skills-and-mcp-connected-with-checkboxes');
+
+  // Task board: a task is created from the keyboard with checks and priority.
+  await evaluate(`document.querySelector('[data-tab="board"]').click()`);
+  await until(`!document.getElementById('board').hidden && document.querySelectorAll('.board-lane').length >= 5`);
+  await evaluate(`{ if (!document.getElementById('board-create').hidden) document.getElementById('board-create-cancel').click(); if (!document.getElementById('board-intake').hidden) document.getElementById('intake-close').click(); document.getElementById('board-new').focus(); }`);
+  await key('Enter', 'Enter', 13);
+  await until(`!document.getElementById('board-create').hidden && document.activeElement?.id === 'board-title'`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#board-create input, #board-create textarea, #board-create select')].filter(e => !e.labels?.length).length`), 0);
+  await evaluate(`{ document.getElementById('board-title').value = 'Audit the importer'; document.getElementById('board-checks').value = 'Preview shows sources\\nDuplicates are refused'; document.getElementById('board-priority').value = 'high'; document.getElementById('board-create').requestSubmit(); }`);
+  await until(`document.getElementById('board-status').textContent === 'Created “Audit the importer”.' && document.activeElement?.id === 'board-new'`);
+  const created = await evaluate(`(() => { const card = [...document.querySelectorAll('.board-lane[data-status="todo"] .board-card')].find(c => c.querySelector('h3').textContent === 'Audit the importer'); return card && { chip: card.querySelector('.board-chip')?.textContent, checks: [...card.querySelectorAll('.board-meta li')].map(l => l.textContent) }; })()`);
+  assert.deepEqual(created, { chip: 'High priority', checks: ['Unassigned', '0 of 2 checks ticked'] });
+  checks.push('board-task-created-from-keyboard');
+
+  // Requirements import: a preview with sources, linked ticks, then the tasks reach the board.
+  const requirements = '## Collect feedback\nAsk five users.\n- [ ] Notes saved\n\n## Summarise feedback\nWrite a summary.\nDepends on: Collect feedback\n';
+  await evaluate(`document.getElementById('board-import').click()`);
+  await until(`!document.getElementById('board-intake').hidden && document.activeElement?.id === 'intake-file'`);
+  await evaluate(`{ document.getElementById('intake-text').value = ${JSON.stringify(requirements)}; document.getElementById('intake-name').value = 'feedback.md'; document.getElementById('intake-preview').click(); }`);
+  await until(`document.activeElement?.tagName === 'H3' && document.activeElement.textContent === '2 tasks found in feedback.md'`);
+  const tick = key => `document.querySelector('#intake-result input[value="${key}"]')`;
+  await evaluate(`${tick('collect-feedback')}.click()`);
+  assert.deepEqual(await evaluate(`[${tick('collect-feedback')}.checked, ${tick('summarise-feedback')}.checked, document.querySelector('#intake-result .form-actions .primary').textContent]`), [false, false, 'Add 0 tasks to the board']);
+  await evaluate(`${tick('summarise-feedback')}.click()`);
+  assert.deepEqual(await evaluate(`[${tick('collect-feedback')}.checked, ${tick('summarise-feedback')}.checked, document.querySelector('#intake-result .form-actions .primary').textContent]`), [true, true, 'Add 2 tasks to the board']);
+  await evaluate(`document.querySelector('#intake-result .form-actions .primary').click()`);
+  await until(`document.getElementById('board-status').textContent === 'Added 2 tasks from the document.' && document.getElementById('board-intake').hidden`);
+  checks.push('requirements-previewed-with-sources-then-added');
+
+  // A task cannot start before the task it waits on is accepted.
+  const card = title => `[...document.querySelectorAll('.board-card')].find(c => c.querySelector('h3').textContent === ${JSON.stringify(title)})`;
+  await until(`(${card('Summarise feedback')})?.querySelector('.board-waiting')?.textContent === 'Waits on “Collect feedback”'`);
+  await evaluate(`(${card('Summarise feedback')}).querySelector('.board-card-open').click()`);
+  await until(`document.getElementById('board-task').open && document.activeElement?.id === 'board-task-title' && document.activeElement.textContent === 'Summarise feedback'`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#board-task input, #board-task select, #board-task textarea')].filter(e => !e.labels?.length && !e.getAttribute('aria-label')).length`), 0);
+  await evaluate(`document.querySelector('#board-task .board-moves button').click()`);
+  await until(`document.getElementById('board-task-status').textContent === 'Waiting on "Collect feedback". Accept it first, or remove the dependency.'`);
+  await key('Escape', 'Escape', 27);
+  await until(`!document.getElementById('board-task').open && document.activeElement?.classList.contains('board-card-open') && document.activeElement.textContent === 'Summarise feedback'`);
+  checks.push('board-dependencies-hold-back-start-and-sheet-returns-focus');
+
+  // The first task goes for review and is accepted from the Review Center.
+  await evaluate(`(${card('Collect feedback')}).querySelector('.board-card-open').click()`);
+  await until(`document.getElementById('board-task').open && document.querySelector('#board-task .board-moves button')?.textContent === 'Start'`);
+  await evaluate(`document.querySelector('#board-task .board-moves button').click()`);
+  await until(`document.querySelector('#board-task .board-moves button')?.textContent === 'Send for review'`);
+  await evaluate(`document.querySelector('#board-task .board-moves button').click()`);
+  await until(`document.getElementById('board-task-meta').textContent.startsWith('Awaiting review')`);
+  await evaluate(`document.getElementById('board-task-close').click()`);
+  await until(`!document.getElementById('board-task').open && [...document.querySelectorAll('.board-lane[data-status="review"] h3')].some(h => h.textContent === 'Collect feedback')`);
+  await evaluate(`document.querySelector('[data-tab="review"]').click()`);
+  const reviewItem = `[...document.querySelectorAll('#review-list .review-item')].find(b => b.querySelector('.review-item-title').textContent === 'Collect feedback')`;
+  await until(`!document.getElementById('review').hidden && !!(${reviewItem})`);
+  await evaluate(`(${reviewItem}).click()`);
+  await until(`document.activeElement?.tagName === 'H2' && document.activeElement.textContent === 'Collect feedback'`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#review-detail input, #review-detail textarea, #review-detail select')].filter(e => !e.labels?.length && !e.getAttribute('aria-label')).length`), 0);
+  await evaluate(`document.querySelector('#review-detail .board-checklist input').click()`);
+  await until(`[...document.querySelectorAll('#review-detail button')].some(b => b.textContent === 'Accept task')`);
+  await evaluate(`[...document.querySelectorAll('#review-detail button')].find(b => b.textContent === 'Accept task').click()`);
+  await until(`!(${reviewItem}) && document.getElementById('notice').textContent === 'Accepted “Collect feedback”.'`);
+  checks.push('review-center-accepts-a-task-after-its-checks');
+
+  // A plan gets a note on one step; the revised plan replaces it only when asked.
+  const planItem = `[...document.querySelectorAll('#review-list .review-item')].find(b => b.querySelector('.review-item-title').textContent === 'Plan the synthetic release')`;
+  await until(`!!(${planItem})`);
+  await evaluate(`(${planItem}).click()`);
+  await until(`document.activeElement?.tagName === 'H2' && document.activeElement.textContent === 'Plan: Plan the synthetic release'`);
+  await evaluate(`document.querySelector('#review-detail .review-steps button').click()`);
+  await until(`document.activeElement?.tagName === 'TEXTAREA' && document.querySelector('#review-detail .review-note-form select').selectedOptions[0].textContent.startsWith('Step step-1')`);
+  await evaluate(`{ document.activeElement.value = 'Check the changelog format first.'; document.querySelector('#review-detail .review-note-form').requestSubmit(); }`);
+  await until(`[...document.querySelectorAll('#review-detail button')].some(b => b.textContent === 'Revise with my notes (1)')`);
+  assert.equal(await evaluate(`document.querySelector('#review-detail .review-note .helper').textContent`), 'Not sent yet');
+  await evaluate(`[...document.querySelectorAll('#review-detail button')].find(b => b.textContent === 'Revise with my notes (1)').click()`);
+  await until(`!document.getElementById('workspace').hidden`);
+  await until(`document.getElementById('task-status').textContent === 'Plan saved · Open Review to decide'`);
+  await evaluate(`document.querySelector('[data-tab="review"]').click()`);
+  await until(`[...document.querySelectorAll('#review-list .review-item .review-item-title')].filter(t => t.textContent === 'Plan the synthetic release').length === 1`);
+  await evaluate(`(${planItem}).click()`);
+  await until(`document.activeElement?.tagName === 'H2' && document.activeElement.textContent === 'Plan: Plan the synthetic release'`);
+  await evaluate(`[...document.querySelectorAll('#review-detail button')].find(b => b.textContent === 'Dismiss').click()`);
+  await until(`!(${planItem}) && document.getElementById('notice').textContent === 'Plan dismissed.'`);
+  checks.push('review-center-revises-a-plan-from-notes-then-dismisses-it');
   return checks;
 }

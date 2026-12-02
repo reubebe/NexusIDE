@@ -39,5 +39,5 @@ test('activity bounds visible history, preserves full counts and does not promot
   assert.equal(activity.counts.completed, 0);
   assert.equal(activity.actions.at(-1).outcome, 'unverified');
   assert.match(activity.status, /Review results/);
-  assert.match(taskActivity({ status: 'completed', events: [], plan: { name: 'test' } }).status, /Review before running/);
+  assert.match(taskActivity({ status: 'completed', events: [], plan: { name: 'test' } }).status, /Plan saved · Open Review to decide/);
 });

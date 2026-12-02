@@ -3,6 +3,8 @@ import { createSkillDraft, generateSkillDraft, discoverSkills, planSkillSelectio
 import { renderAnimation, exportComparison, readMotionMedia } from './motion.js';
 import { studioCapabilities, importStudioAsset, listStudioAssets, readStudioAsset, readStudioPreview, planStudioEdit, executeStudioPlan, studioHistory, removeStudioAsset, cleanupStudioScratch, recoverStudioJob } from './studio.js';
 import { boardOverview, createBoardTask, updateBoardTask } from './task-board.js';
+import { commitRequirements, previewRequirements, readRequirements } from './prd-intake.js';
+import { addReviewNote, beginPlanRevision, decidePlan, finishPlanRevision, markPlanRun, mergeDetail, mergeReviewed, removeReviewNote, requestTaskChanges, reviewInbox, reviewedPlanFor } from './review-center.js';
 import { importSession, listImportedSessions, removeImportedSession, sessionHandoff } from './session-import.js';
 import { accountOverview, updateAccountProfile } from './account-control.js';
 import { auditRun } from './assurance.js';
@@ -57,7 +59,7 @@ const publicAssets = new Map([
   ['/', ['ui/index.html', 'text/html']],
   ['/guide', ['ui/guide.html', 'text/html']],
   ['/user-guide.md', ['docs/user-guide.md', 'text/plain']],
-  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
+  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js', 'board.js', 'review.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
   ['/vendor/xterm.mjs', ['node_modules/@xterm/xterm/lib/xterm.mjs', 'text/javascript']],
   ['/vendor/addon-fit.mjs', ['node_modules/@xterm/addon-fit/lib/addon-fit.mjs', 'text/javascript']],
   ['/vendor/xterm.css', ['node_modules/@xterm/xterm/css/xterm.css', 'text/css']],
@@ -120,6 +122,21 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
     finally { executions.delete(pending); requestControllers.delete(controller); res.off('close', abort); }
   }
   const clip = value => typeof value === 'string' && value.length > 4000 ? value.slice(0, 4000) + '…' : value;
+  // Per-step model, tokens and timing for team jobs. Kept apart from the event
+  // list, which drops its oldest entries on long runs.
+  function trackStep(job, event) {
+    if (!job.team || typeof event?.step !== 'string' || !job.team.steps.some(step => step.id === event.step)) return;
+    const details = (job.stepDetails ||= {}), step = (details[event.step] ||= { input: 0, output: 0, usageReported: true });
+    step.lastAt = event.at || new Date().toISOString();
+    if (event.type === 'step-start') step.startedAt = step.lastAt;
+    if (event.type === 'model-request') { step.provider = event.provider; step.model = event.model; }
+    if (event.type === 'model-response') { if (event.usage) { step.input += event.usage.input; step.output += event.usage.output; } else step.usageReported = false; }
+    if (event.type === 'step-finish') {
+      step.finishedAt = step.lastAt; step.status = event.status;
+      // The run record's totals are exact; prefer them over the running sum.
+      if (event.usage) { step.input = event.usage.input || 0; step.output = event.usage.output || 0; step.usageReported = event.usage.reported !== false; }
+    }
+  }
   // One approval path for tasks and conversations. The browser can only answer
   // a pending request by id; it never constructs or widens the request itself.
   function createApprove(id, controller, job) {
@@ -208,6 +225,34 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
       if(req.method==='GET'&&assuranceRoute)return send(res,200,await auditRun(root,assuranceRoute[1]));
       if(req.method==='GET'&&pathname==='/api/board')return send(res,200,await boardOverview(root));
       if(req.method==='POST'&&pathname==='/api/board')return send(res,201,await createBoardTask(root,await body(req),{kind:'human',id:'local-user'}));
+      // Review Center: decisions on agent work. Approvals stay on /api/approval.
+      if(req.method==='GET'&&pathname==='/api/review')return send(res,200,await reviewInbox(root));
+      if(req.method==='POST'&&pathname==='/api/review/notes')return send(res,201,await addReviewNote(root,await body(req)));
+      if(req.method==='POST'&&pathname==='/api/review/notes/remove')return send(res,200,await removeReviewNote(root,await body(req)));
+      const mergeRoute=pathname.match(/^\/api\/review\/merges\/([a-z][a-z0-9-]{0,63})(\/merge)?$/);
+      if(req.method==='GET'&&mergeRoute&&!mergeRoute[2])return send(res,200,await mergeDetail(root,mergeRoute[1]));
+      if(req.method==='POST'&&mergeRoute&&mergeRoute[2])return send(res,200,await mergeReviewed(root,{name:mergeRoute[1],after:(await body(req)).after}));
+      const taskReviewRoute=pathname.match(/^\/api\/review\/tasks\/([a-f0-9-]{36})\/request-changes$/);
+      if(req.method==='POST'&&taskReviewRoute)return send(res,200,await requestTaskChanges(root,taskReviewRoute[1],await body(req)));
+      const planRoute=pathname.match(/^\/api\/review\/plans\/([a-f0-9-]{36})\/(revise|dismiss)$/);
+      if(req.method==='POST'&&planRoute&&planRoute[2]==='dismiss')return send(res,200,await decidePlan(root,planRoute[1],'dismissed'));
+      if(req.method==='POST'&&planRoute){
+        // Notes reach the planner only on this request; delivery is recorded either way.
+        const started=await beginPlanRevision(root,planRoute[1]);
+        try{
+          const job=await launchJob('task',async({job,controller,approve})=>{
+            const options={root,accountHome,task:started.task,signal:controller.signal,approve,onEvent:event=>{job.events.push(event);if(job.events.length>300)job.events.shift();}};
+            return{execute:()=>planTask({...options,demo:started.plan.demo===true}).then(async plan=>{await finishPlanRevision(root,planRoute[1],started.delivery,{plan});return plan;}),
+              finalize:async outcome=>{if(outcome.error)await finishPlanRevision(root,planRoute[1],started.delivery,{error:outcome.error});}};
+          });
+          return send(res,202,{id:job.id});
+        }catch(error){await finishPlanRevision(root,planRoute[1],started.delivery,{error:error.message});throw error;}
+      }
+      // Requirements documents become board tasks only after a reviewed preview.
+      if(req.method==='POST'&&pathname==='/api/requirements/preview'){const input=await readJsonBody(req,450000);return send(res,201,await requestOperation(res,signal=>previewRequirements(root,input,{signal,accountHome})));}
+      if(req.method==='POST'&&pathname==='/api/requirements/commit')return send(res,201,await commitRequirements(root,await body(req)));
+      const requirementsRoute=pathname.match(/^\/api\/requirements\/([a-f0-9-]{36})$/);
+      if(req.method==='GET'&&requirementsRoute)return send(res,200,await readRequirements(root,requirementsRoute[1]));
       const boardRoute=pathname.match(/^\/api\/board\/([a-f0-9-]{36})$/);
       if(req.method==='PUT'&&boardRoute)return send(res,200,await updateBoardTask(root,boardRoute[1],await body(req),{kind:'human',id:'local-user'}));
       if(req.method==='GET'&&pathname==='/api/sessions')return send(res,200,await listImportedSessions(root));
@@ -488,8 +533,9 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
         const data = await body(req);
         const distill = pathname === '/api/memory/distill';
         if (!distill && (typeof data.task !== 'string' || !data.task.trim() || data.task.length > 30000)) throw new Error('Provide a task under 30000 characters.');
+        const reviewedPlan = data.reviewedPlan === undefined || distill ? null : await reviewedPlanFor(root, data.reviewedPlan, data.team);
         const job = await launchJob('task', async ({ id, job, controller, approve }) => {
-          const options = { root, accountHome, task: data.task, signal: controller.signal, approve, commandMode: data.sandboxImage ? 'docker' : 'host', sandboxImage: data.sandboxImage, onEvent: event => { job.events.push(event); if (job.events.length > 300) job.events.shift(); } };
+          const options = { root, accountHome, task: data.task, signal: controller.signal, approve, commandMode: data.sandboxImage ? 'docker' : 'host', sandboxImage: data.sandboxImage, onEvent: event => { job.events.push(event); if (job.events.length > 300) job.events.shift(); trackStep(job, event); } };
           if (distill) {
             const run = await readState(root, 'runs', `${safeName(data.runId)}.json`);
             if (run.status !== 'completed') throw new Error('Memory distillation requires a completed run.');
@@ -525,6 +571,8 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
           const workspace = data.worktree ? await resolveWorktree(root, data.worktree) : root;
           return { execute: () => runAgent({ ...options, root: workspace, stateRoot: root, agent, provider, resume: data.resume, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000 }) };
         });
+        if (reviewedPlan) await decidePlan(root, reviewedPlan.id, 'accepted', { job: job.id });
+        else if (!distill && typeof data.team === 'string') await markPlanRun(root, data.team, { job: job.id, via: 'tasks' }).catch(() => {});
         return send(res, 202, { id: job.id });
       }
       return send(res, 404, { error: 'Unknown endpoint.' });

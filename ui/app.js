@@ -19,6 +19,8 @@ import { THEMES } from './themes.js';
 import { createShell } from './shell.js';
 import { createHome } from './home.js';
 import { createTeams } from './teams.js';
+import { createBoard } from './board.js';
+import { createReview } from './review.js';
 const $ = id => document.getElementById(id);
 const initialToken = location.hash.slice(1);
 if (/^[a-f0-9]{64}$/.test(initialToken)) { sessionStorage.setItem('nexus-token', initialToken); history.replaceState(null, '', '/'); }
@@ -95,9 +97,13 @@ const codeMap = createCodeMap({ api, openTab: tab => showTab(tab), openSource: a
   } finally { renderFileEditor(); }
 } });
 const visualizations = createVisualizations({ api });
-const titles = { home: 'Home', chat: 'Conversations', files: 'Files', 'code-map': 'Code map', terminal: 'Terminal', agents: 'Agents & teams', workspace: 'Tasks', board: 'Task board', history: 'Run library', memory: 'Memory', sessions: 'Imported sessions', foundry: 'Skill Foundry', studio: 'Studio', visualizations: 'Visualizations', settings: 'Connections', appearance: 'Appearance', about: 'About NexusIDE' };
+const titles = { home: 'Home', chat: 'Conversations', files: 'Files', 'code-map': 'Code map', terminal: 'Terminal', agents: 'Agents & teams', workspace: 'Tasks', review: 'Review', board: 'Task board', history: 'Run library', memory: 'Memory', sessions: 'Imported sessions', foundry: 'Skill Foundry', studio: 'Studio', visualizations: 'Visualizations', settings: 'Connections', appearance: 'Appearance', about: 'About NexusIDE' };
+// Counts view changes so the launch restore never overrides a view the person
+// chose while the app was still loading.
+let viewChanges = 0;
 function showTab(tab) {
   if (!Object.hasOwn(titles, tab)) return;
+  viewChanges++;
   if (tab !== 'visualizations') visualizations.suspend();
   if (tab === 'chat') action(() => chat.show())(); else chat.hide();
   for (const section of document.querySelectorAll('.tab')) section.hidden = section.id !== tab;
@@ -115,7 +121,8 @@ function showTab(tab) {
   if (tab === 'settings') loadProjectConfig();
   if (tab === 'foundry') action(() => foundry.load())();
   if (tab === 'settings') action(() => providerKeys.load())();
-  if (tab === 'board') action(() => coordination.board())();
+  if (tab === 'board') action(() => board.load())();
+  if (tab === 'review') action(() => review.load())();
   if (tab === 'sessions') action(() => coordination.sessionList())();
   if (tab === 'studio') action(() => studio.load())();
   if (tab === 'terminal') requestAnimationFrame(() => terminalView.resize());
@@ -193,7 +200,7 @@ function renderInspector(job, activity) {
     return row;
   })));
   $('inspector-evidence').textContent = job ? activity.evidence : '';
-  const teamKey = JSON.stringify([job?.team ? [job.id, job.status, job.events.length] : null, state.approvals.map(a => a.id), state.agents.map(a => [a.name, a.permissions])]);
+  const teamKey = JSON.stringify([job?.team ? [job.id, job.status, job.events.length, job.stepDetails, job.status === 'running' ? Math.floor(Date.now() / 5000) : 0] : null, state.approvals.map(a => a.id), state.agents.map(a => [a.name, a.permissions])]);
   renderWhenChanged($('inspector-team-body'), teamKey, () => teams.renderInspector($('inspector-team-body'), job?.team ? job : null, state.approvals, state.agents));
   const route = projectConfig?.routes?.default, provider = route && projectConfig.providers?.[route];
   const context = [['Folder', state.root], ['Agents', String(state.agents.length)], ['Teams', String(state.teams.filter(f => f.endsWith('.json')).length)], ['Skills', String(state.skills.length)],
@@ -212,6 +219,12 @@ function renderInspector(job, activity) {
   }
 }
 const coordination = createCoordination({api,openRun:openRunRecord,notice:message=>{$('notice').textContent=message;},handoff:task=>{$('task').value=task;showTab('workspace');$('task').focus();}});
+// Task board and Review Center.
+const board = createBoard({ api, notice: message => { $('notice').textContent = message; }, openRun: openRunRecord, agents: () => state?.agents || [] });
+const review = createReview({ api, notice: message => { $('notice').textContent = message; }, decideApproval, openRun: openRunRecord,
+  runPlan: async plan => { const result = await api('run', 'POST', { team: plan.name, task: plan.task, demo: plan.demo, allowCommands: false, reviewedPlan: plan.id }); activeJob = result.id; showTab('workspace'); await refresh(); },
+  followJob: id => { activeJob = id; showTab('workspace'); refresh().catch(error => { $('notice').textContent = error.message; }); },
+  onCount: n => { const badge = $('review-count'); badge.hidden = !n; badge.replaceChildren(String(n)); if (n) { const hidden = document.createElement('span'); hidden.className = 'visually-hidden'; hidden.textContent = ' waiting'; badge.append(hidden); } } });
 const studio = createStudio({api,token,notice:message=>{$('notice').textContent=message;}});
 if (initialToken === 'about') showTab('about');
 const motionStudio = createMotionStudio({api,token,notice:message=>{$('notice').textContent=message;}});
@@ -278,7 +291,7 @@ function render() {
   })));
   const taskJobs = state.jobs.filter(j => !j.kind || j.kind === 'task');
   const job = taskJobs.find(j => j.id === activeJob) || taskJobs.at(-1);
-  if (job) { activeJob = job.id; $('activity').textContent = `Task status: ${job.status}\n\n` + job.events.map(e => e.type === 'text' ? e.text : e.type === 'tool-result' ? `${e.name}: ${e.content}` : `[${e.step || ''} ${e.type}] ${e.name || e.status || ''}`).join('\n\n') + (job.error ? '\nError: ' + job.error : '') + (job.plan ? '\nPlan saved. Select its team name to run it after review.\n' + JSON.stringify(job.plan, null, 2) : ''); }
+  if (job) { activeJob = job.id; $('activity').textContent = `Task status: ${job.status}\n\n` + job.events.map(e => e.type === 'text' ? e.text : e.type === 'tool-result' ? `${e.name}: ${e.content}` : `[${e.step || ''} ${e.type}] ${e.name || e.status || ''}`).join('\n\n') + (job.error ? '\nError: ' + job.error : '') + (job.plan ? '\nPlan saved. Open Review to read it, add notes, run it or ask for a revised plan.\n' + JSON.stringify(job.plan, null, 2) : ''); }
   const activity = taskActivity(job, state.approvals.length);
   if ($('task-status').textContent !== activity.status) $('task-status').textContent = activity.status;
   $('task-status').dataset.status = job?.status || 'ready';
@@ -305,6 +318,7 @@ function render() {
   $('run-form').querySelector('[type="submit"]').disabled = state.jobs.some(j => j.status === 'running');
   planButton.disabled = state.jobs.some(j => j.status === 'running');
   renderApprovals(state.approvals);
+  review.setApprovals(state.approvals);
   renderInspectorApprovals(state.approvals); $('inspector-approvals-empty').hidden = state.approvals.length > 0;
   shell.updateStatus({ state, config: projectConfig, demo: currentDemo() });
   teams.update(state); home.update(state);
@@ -745,13 +759,17 @@ $('save-config').onclick = action(async () => {
 });
 (async () => { try {
   // Restore appearance, layout, drafts and the last view, then show it.
+  const changesAtLaunch = viewChanges;
   const [saved] = await Promise.all([shell.load(), appearance.load()]);
   chat.restore({ drafts: saved.drafts, lastThread: saved.lastThread });
   home.load(saved);
   await refresh(); await loadProjectConfig();
   await chat.loadThreads().catch(error => { $('notice').textContent = error.message; });
-  showTab(initialToken === 'about' ? 'about' : Object.hasOwn(titles, saved.lastView) ? saved.lastView : 'home');
-  await providerPicker.loadConfig(); await providerPicker.refreshProviders(); } catch (e) { $('notice').textContent = e.message; } setInterval(() => refresh().catch(e => { $('notice').textContent = e.message; }), 2000); })();
+  // Someone who picked a view during loading keeps it.
+  if (viewChanges === changesAtLaunch) showTab(initialToken === 'about' ? 'about' : Object.hasOwn(titles, saved.lastView) ? saved.lastView : 'home');
+  await providerPicker.loadConfig(); await providerPicker.refreshProviders(); } catch (e) { $('notice').textContent = e.message; } setInterval(() => refresh().catch(e => { $('notice').textContent = e.message; }), 2000);
+  // The review count also covers plans and worktree commits, which change less often.
+  review.poll().catch(() => {}); setInterval(() => { if ($('review').hidden) review.poll().catch(() => {}); }, 20000); })();
 
 // New agent: a short form that creates a definition, then opens it in the editor
 // so skills, a model profile and memory can be added there.

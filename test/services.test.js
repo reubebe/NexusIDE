@@ -104,7 +104,7 @@ test('workflow executes and resumes valid step names inherited by ordinary objec
 });
 test('Docker execution requires digest pinning and disables network and privilege escalation', () => {
   assert.throws(() => dockerArguments('/tmp/project', '/tmp/project', 'node', [], 'node:latest', 'test'), /digest/);
-  const args = dockerArguments('/tmp/project', '/tmp/project', 'node', [], 'node@sha256:' + 'a'.repeat(64), 'test');
+  const args = dockerArguments('/tmp/project', '/tmp/project', 'node', [], 'node@sha256:' + 'a'.repeat(64), 'test', []);
   for (const flag of ['--network=none', '--read-only', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pull=never']) assert.ok(args.includes(flag));
 });
 

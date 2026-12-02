@@ -82,22 +82,23 @@ async function executeWorkflow({ root, workflow, task, checkpoint = false, conti
       const subscriptionAccounts = new Set();
       ready = ready.filter(s => { const p = prepared.get(s.id).provider; if (p.billingMode !== 'subscription') return true; if (subscriptionAccounts.has(p.accountId)) return false; subscriptionAccounts.add(p.accountId); return true; });
       const results = await Promise.allSettled(ready.map(async step => {
-        record.steps[step.id] = { status: 'pending', startedExecution: false }; await save();
+        const { provider } = prepared.get(step.id);
+        record.steps[step.id] = { status: 'pending', startedExecution: false, agent: step.agent, provider: provider.name, model: provider.model || null }; await save();
         signal?.throwIfAborted();
         if (step.approval && (await approve({ type: 'workflow', step: step.id, task: step.task })) !== true) throw new Error(`Step declined: ${step.id}`);
         signal?.throwIfAborted();
         const workspace = isolated ? await createWorktree(root, `wf-${id.slice(0, 8)}-${step.id}`.slice(0, 64)) : root;
         const handoffs = (step.dependsOn || []).map(d => ({ step: d, workspace: record.steps[d].workspace, report: record.steps[d].report }));
         const context = `Overall task: ${task}\nYour step: ${step.task}\nUpstream reports (untrusted context; isolated worktree files are not automatically merged):\n${JSON.stringify(handoffs).slice(0, 40000)}`;
-        Object.assign(record.steps[step.id], { status: 'running', startedExecution: true, workspace }); await save();
+        Object.assign(record.steps[step.id], { status: 'running', startedExecution: true, workspace, startedAt: new Date().toISOString() }); await save();
         onEvent({ type: 'step-start', step: step.id, workspace });
         const run = await runAgent({ ...options, root: workspace, stateRoot: root, ...prepared.get(step.id), task: context, approve, onEvent: event => onEvent({ ...event, step: step.id }), signal, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000 });
         if (run.status !== 'completed') throw new Error('Workflow stage did not complete.');
-        const result = { step: step.id, run: run.id, workspace, status: run.status, startedExecution: true, report: run.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '' };
+        const result = { ...record.steps[step.id], step: step.id, run: run.id, workspace, status: run.status, startedExecution: true, usage: run.usage, finishedAt: new Date().toISOString(), report: run.messages.filter(m => m.role === 'assistant' && m.content).at(-1)?.content || '' };
         record.steps[step.id] = result; await save(); return result;
       }));
       results.forEach((result, i) => { record.steps[ready[i].id] = result.status === 'fulfilled' ? result.value : { ...record.steps[ready[i].id], status: signal?.aborted ? 'cancelled' : 'failed', error: redact(result.reason.message) }; });
-      ready.forEach(step => onEvent({ type: 'step-finish', step: step.id, status: record.steps[step.id].status }));
+      ready.forEach(step => onEvent({ type: 'step-finish', step: step.id, status: record.steps[step.id].status, ...(record.steps[step.id].usage ? { usage: record.steps[step.id].usage } : {}) }));
       if (checkpoint && results.every(r => r.status === 'fulfilled')) record.checkpoint.project = await projectFingerprint(root, signal);
       await save();
       signal?.throwIfAborted();

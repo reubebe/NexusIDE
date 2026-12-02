@@ -1,6 +1,6 @@
 // Conversation view. Everything is rendered with DOM text nodes: model output,
 // page titles and video metadata are untrusted text and never become markup.
-import { mcpApprovalText } from './approvals.js';
+import { approvalSummary, commandScopeText } from './approvals.js';
 
 /** Split a server-sent-events buffer into complete frames. */
 export function parseFrames(buffer) {
@@ -223,9 +223,11 @@ export function createChat({ api, token, notice, openRun, openTab, onThreads = (
   function approvalCard(id, approval) {
     const card = node('section', undefined, 'chat-approval');
     const request = approval.request || {};
-    const what = mcpApprovalText(request) || (request.type === 'web-search' ? `send the search "${request.query}" to ${request.provider}` : request.type === 'video-transcript' ? `read the transcript you supplied for ${request.title || request.videoUrl}` : request.url ? `${request.type === 'video-metadata' ? 'check video metadata for' : 'retrieve'} ${request.url}` : request.path ? `write to ${request.path}` : request.command ? `run ${request.command} ${(request.args || []).join(' ')}` : request.tool ? `use ${request.tool}` : request.type || 'requested action');
+    const what = approvalSummary(request);
     card.setAttribute('aria-label', `Approval required: ${what}`);
     card.append(node('h3', 'Approval required'), node('p', what));
+    const scope = commandScopeText(request);
+    if (scope) card.append(node('p', scope, 'approval-scope'));
     const details = node('details'); details.append(node('summary', 'Exact request'), node('pre', JSON.stringify(request, null, 2))); card.append(details);
     let deciding = false;
     for (const [label, allow] of [['Approve', true], ['Decline', false]]) card.append(button(label, run(async () => {

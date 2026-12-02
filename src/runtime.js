@@ -117,7 +117,7 @@ export async function runAgent({ root, stateRoot = root, agent, task, provider, 
       record.usage.estimatedCost = record.usage.reported && Number.isFinite(provider.rates?.input) && Number.isFinite(provider.rates?.output) ? (record.usage.input * provider.rates.input + record.usage.output * provider.rates.output) / 1000000 : null;
       budget.record(reply.usage, reply.usageReported); record.budget = budget.snapshot();
       signal?.throwIfAborted();
-      emit({ type: 'model-response', step: step + 1 });
+      emit({ type: 'model-response', step: step + 1, ...(reply.usage && reply.usageReported !== false ? { usage: { input: reply.usage.input || 0, output: reply.usage.output || 0 } } : { usageReported: false }) });
       messages.push({ role: 'assistant', content: reply.text, calls: reply.calls, ...(reply.raw ? { raw: reply.raw } : {}) });
       if (reply.text) emit({ type: 'text', text: reply.text });
       budget.check();

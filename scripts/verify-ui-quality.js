@@ -10,6 +10,8 @@ import { startServer } from '../src/server.js';
 import { installAgent, defaults } from '../src/agents.js';
 import { createVisualArtifact } from '../src/artifacts.js';
 import { checkAccessibility } from './accessibility-checks.js';
+import { createBoardTask, updateBoardTask } from '../src/task-board.js';
+import { planTask } from '../src/planner.js';
 import { THEMES } from '../ui/themes.js';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -64,6 +66,17 @@ try {
   await writeFile(path.join(root, 'example.txt'), 'Synthetic UI audit file.\n');
   for (const agent of defaults) await installAgent(root, agent);
   await createVisualArtifact(root, { version: 1, kind: 'bar', title: 'Synthetic UI check', xLabel: 'Group', yLabel: 'Count', xUnit: 'category', yUnit: 'items', sources: [{ label: 'Synthetic test fixture' }], data: [{ label: 'A', y: 2 }, { label: 'B', y: 4 }] });
+  // Synthetic board and plan, so the board and Review views are measured with content.
+  const person = { kind: 'human', id: 'local-user' }, coder = { kind: 'agent', id: 'coder' };
+  const schema = await createBoardTask(root, { title: 'Design the order schema', description: 'Synthetic card for the UI audit.', agentEligible: true, priority: 'high', checklist: ['Tables reviewed', 'Totals use integer cents'] }, person);
+  await createBoardTask(root, { title: 'Build the payments API', description: 'Waits on the schema card.', agentEligible: true, dependsOn: [schema.id] }, person);
+  const blockedCard = await createBoardTask(root, { title: 'Wire receipts', description: '', agentEligible: true, priority: 'low' }, person);
+  const claimedCard = await updateBoardTask(root, blockedCard.id, { revision: 1, claim: true }, coder);
+  await updateBoardTask(root, blockedCard.id, { revision: claimedCard.revision, status: 'blocked', blocker: 'Needs a sandbox payment key' }, coder);
+  const notesCard = await createBoardTask(root, { title: 'Write the release notes', description: 'Mention the new board.', agentEligible: true, checklist: ['Mentions the board'] }, person);
+  const notesClaimed = await updateBoardTask(root, notesCard.id, { revision: 1, claim: true }, coder);
+  await updateBoardTask(root, notesCard.id, { revision: notesClaimed.revision, status: 'review' }, coder);
+  await planTask({ root, task: 'Plan the synthetic release', demo: true });
   server = await startServer({ root, port: 0 });
   chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-sync', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
   let startError; chrome.once('error', error => { startError = error; });
@@ -103,6 +116,8 @@ try {
       // The New agent form starts hidden; open it so its fields are measured too.
       if (tab === 'agents') await evaluate(`{ const form = document.getElementById('agent-builder'); if (form.hidden) document.getElementById('new-agent').click(); }`);
       if (tab === 'settings') await evaluate(`{ const form = document.getElementById('mcp-form'); if (form.hidden) document.getElementById('mcp-add').click(); }`);
+      if (tab === 'board') { await until(`document.querySelectorAll('.board-card').length > 0`); await evaluate(`{ if (document.getElementById('board-create').hidden) document.getElementById('board-new').click(); if (document.getElementById('board-intake').hidden) document.getElementById('board-import').click(); }`); }
+      if (tab === 'review') { await until(`!!document.querySelector('#review-list .review-item')`); await evaluate(`document.querySelector('#review-list .review-item').click()`); await until(`!!document.querySelector('#review-detail h2')`); }
       // Sample after two rendered frames so asynchronously rendered views are settled.
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       let metrics = await evaluate(inspect);
@@ -129,6 +144,23 @@ try {
         const filename = `failure-${theme}-${tab}-${width}.png`; await writeFile(path.join(output, filename), Buffer.from(shot.data, 'base64')); receipt.screenshots.push(filename);
       }
     }
+    // The task sheet is a dialog; measure it on top of the board.
+    await evaluate(`document.querySelector('[data-tab="board"]').click()`);
+    await until(`!!document.querySelector('.board-card-open')`);
+    await evaluate(`document.querySelector('.board-card-open').click()`);
+    await until(`document.getElementById('board-task').open && !!document.querySelector('#board-task .board-moves')`);
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const sheetMetrics = await evaluate(inspect), sheetIssues = [];
+    if (sheetMetrics.scrollWidth > width) sheetIssues.push(`horizontal overflow ${sheetMetrics.scrollWidth}px`);
+    if (sheetMetrics.unnamed.length) sheetIssues.push(`${sheetMetrics.unnamed.length} unnamed visible controls`);
+    if (sheetMetrics.contrastFailures.length) sheetIssues.push(`${sheetMetrics.contrastFailures.length} sampled contrast failures`);
+    receipt.checks.push({ theme, width, tab: 'board-task-sheet', ...sheetMetrics, issues: sheetIssues });
+    if (sheetIssues.length) {
+      receipt.failures.push({ theme, width, tab: 'board-task-sheet', issues: sheetIssues });
+      const sheetShot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      const sheetFile = `failure-${theme}-board-task-sheet-${width}.png`; await writeFile(path.join(output, sheetFile), Buffer.from(sheetShot.data, 'base64')); receipt.screenshots.push(sheetFile);
+    }
+    await evaluate(`document.getElementById('board-task').close()`);
     await evaluate('document.querySelector("[data-tab=visualizations]").click()');
     const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     const filename = `visualizations-${theme}-${width}.png`; await writeFile(path.join(output, filename), Buffer.from(shot.data, 'base64')); receipt.screenshots.push(filename);

@@ -19,7 +19,7 @@ export function taskActivity(job, approvalCount = 0) {
     }
   }
   const status = !job ? 'Ready to start' : approvalCount && job.status === 'running' ? 'Waiting for your approval'
-    : job.plan ? 'Plan saved · Review before running'
+    : job.plan ? 'Plan saved · Open Review to decide'
     : ({ running: 'Running', completed: 'Execution finished · Review results', failed: 'Failed · Review activity', cancelled: 'Cancelled · Review partial work' }[job.status] || `Task status: ${job.status}`);
   return { status, counts, actions: actions.slice(-12), omitted: Math.max(0, actions.length - 12),
     progress: !job ? 0 : job.status === 'running' ? 1 : 2,

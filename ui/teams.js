@@ -41,6 +41,23 @@ export function teamStepStates(job, approvals = []) {
   return states;
 }
 
+const duration = ms => { const total = Math.max(0, Math.round(ms / 1000)); return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${total % 60} s`; };
+/** One line of model, tokens and time for a team step, from what the run recorded. Unknown parts are left out. */
+export function stepDetailText(detail, state, now = Date.now()) {
+  if (!detail) return '';
+  const parts = [], tokens = (detail.input || 0) + (detail.output || 0);
+  if (detail.model) parts.push(detail.model);
+  if (tokens) parts.push(`${tokens.toLocaleString('en')} tokens${state === 'running' ? ' so far' : ''}`);
+  else if (detail.usageReported === false) parts.push('usage not reported');
+  if (detail.startedAt) {
+    const started = Date.parse(detail.startedAt), ended = detail.finishedAt ? Date.parse(detail.finishedAt) : now;
+    if (Number.isFinite(started) && Number.isFinite(ended)) parts.push(state === 'running' ? `running ${duration(ended - started)}` : duration(ended - started));
+  }
+  const idle = state === 'running' && detail.lastAt ? now - Date.parse(detail.lastAt) : 0;
+  if (idle > 15000) parts.push(`last activity ${duration(idle)} ago`);
+  return parts.join(' · ');
+}
+
 export function renderTeamGraph(container, team, states = {}, { compact = false } = {}) {
   const layout = layoutTeam(team.steps, compact ? { width: 132, height: 46, gapX: 30, gapY: 12 } : undefined);
   const svg = document.createElementNS(SVG, 'svg');
@@ -193,7 +210,7 @@ export function createTeams({ api, notice, runTeam }) {
         const graph = node('div');
         renderTeamGraph(graph, job.team, states, { compact: true });
         const list = node('ul', undefined, 'inspector-team-list');
-        list.append(...job.team.steps.map(step => { const li = node('li'); li.dataset.state = states[step.id]; li.append(node('strong', step.agent), node('span', LABEL[states[step.id]])); return li; }));
+        list.append(...job.team.steps.map(step => { const li = node('li'); li.dataset.state = states[step.id]; li.append(node('strong', step.agent), node('span', LABEL[states[step.id]])); const detail = stepDetailText(job.stepDetails?.[step.id], states[step.id]); if (detail) li.append(node('small', detail, 'step-detail')); return li; }));
         container.replaceChildren(heading, graph, list);
         return;
       }

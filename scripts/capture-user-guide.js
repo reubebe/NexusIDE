@@ -12,6 +12,8 @@ import { defaults, installAgent } from '../src/agents.js';
 import { saveConfig } from '../src/config.js';
 import { remember } from '../src/memory.js';
 import { startServer } from '../src/server.js';
+import { createBoardTask, updateBoardTask } from '../src/task-board.js';
+import { planTask } from '../src/planner.js';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const images = path.join(repository, 'docs', 'assets', 'guide');
@@ -118,6 +120,16 @@ try {
   await remember(root, { text: 'Use SQLite for local-first project storage. Keep migrations reversible and test them against a temporary database.', layer: 'L1', category: 'decision' });
   await remember(root, { text: 'The project is a local agent workspace. Keep the runtime independent of the desktop and editor interfaces.', layer: 'L2', category: 'summary' });
   await remember(root, { text: 'Explain the outcome first, then give concise test results and any remaining limitations.', layer: 'L3', category: 'preference', scope: 'agent', agent: 'coder' });
+  // Synthetic cards for the Task board and Review captures.
+  const person = { kind: 'human', id: 'local-user' }, coder = { kind: 'agent', id: 'coder' };
+  const schemaCard = await createBoardTask(root, { title: 'Design the storage schema', description: 'Tables for projects, runs and notes.', agentEligible: true, priority: 'high', checklist: ['Migrations are reversible', 'Tested against a temporary database'] }, person);
+  await createBoardTask(root, { title: 'Add the export command', description: 'Export runs as CSV.', agentEligible: true, dependsOn: [schemaCard.id] }, person);
+  const signCard = await createBoardTask(root, { title: 'Sign the macOS build', description: '', agentEligible: true, priority: 'low' }, person);
+  const signClaim = await updateBoardTask(root, signCard.id, { revision: 1, claim: true }, coder);
+  await updateBoardTask(root, signCard.id, { revision: signClaim.revision, status: 'blocked', blocker: 'Needs a Developer ID certificate' }, coder);
+  const guideCard = await createBoardTask(root, { title: 'Update the setup guide', description: 'Cover the new Review view.', agentEligible: true, checklist: ['Mentions Review', 'Screenshots updated'] }, person);
+  const guideClaim = await updateBoardTask(root, guideCard.id, { revision: 1, claim: true }, coder);
+  await updateBoardTask(root, guideCard.id, { revision: guideClaim.revision, comment: 'Draft is ready for review.', status: 'review' }, coder);
   server = await startServer({ root, port: 0 });
   const origin = new URL(server.url).origin;
   const port = await freePort();
@@ -243,6 +255,24 @@ try {
   assert.equal(completed.workflows.length, 1);
   assert.equal(completed.workflows[0].status, 'completed');
   receipt.checks.push({ flow: 'offline-task-planning', proposalDoesNotExecute: true, implementationRequiresApproval: true, completedAgentRuns: 3 });
+
+  // Task board and Review, after the planning flow so its plan selection is unambiguous.
+  await planTask({ root, task: 'Prepare the 1.0 release', demo: true });
+  await viewport(1280, 900);
+  await selectTab('board');
+  await until('document.querySelectorAll(".board-card").length >= 4', 'task board cards');
+  await evaluate('document.activeElement?.blur(); window.scrollTo(0, 0)');
+  await screenshot('task-board.png');
+  await viewport(1280, 1040);
+  await selectTab('review');
+  await until('[...document.querySelectorAll("#review-list .review-item")].length >= 2', 'review inbox');
+  await evaluate(`[...document.querySelectorAll('#review-list .review-item')].find(b => b.textContent.includes('1.0 release')).click()`);
+  await until(`document.querySelector('#review-detail h2')?.textContent === 'Plan: Prepare the 1.0 release'`, 'plan review');
+  await evaluate(`{ document.querySelectorAll('#review-detail .review-steps button')[1].click(); document.querySelector('#review-detail textarea').value = 'Ask the tester to check the export command too.'; document.querySelector('#review-detail .review-note-form').requestSubmit(); }`);
+  await until(`[...document.querySelectorAll('#review-detail button')].some(b => b.textContent === 'Revise with my notes (1)')`, 'plan note');
+  await evaluate('document.activeElement?.blur(); window.scrollTo(0, 0)');
+  await screenshot('review.png');
+  receipt.checks.push({ flow: 'board-and-review-captures', cards: 4, planNote: true });
 
   for (const size of [{ width: 1280, height: 960 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
     await viewport(size.width, size.height);

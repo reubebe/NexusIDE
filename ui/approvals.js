@@ -9,10 +9,28 @@ export function mcpApprovalText(request) {
   return null;
 }
 
+/** One line saying what an approval would do, shared by every place that asks. */
+export function approvalSummary(request = {}) {
+  return mcpApprovalText(request) || (request.type === 'web-search' ? `send the search "${request.query}" to ${request.provider}`
+    : request.type === 'video-transcript' ? `read the transcript you supplied for ${request.title || request.videoUrl}`
+    : request.url ? `${request.type === 'video-metadata' ? 'check video metadata for' : 'retrieve'} ${request.url}`
+    : request.type === 'workflow' ? `start team step ${request.step}`
+    : request.path ? `write to ${request.path}`
+    : request.command ? `run ${request.command} ${(request.args || []).join(' ')}`.trim()
+    : request.tool ? `use ${request.tool}` : request.type || 'requested action');
+}
+
+/** Where an approved command runs, in plain words. Null for other requests. */
+export function commandScopeText(request = {}) {
+  if (request.type !== 'command') return null;
+  return request.mode === 'docker'
+    ? 'Runs in a Docker container with no network. Project files are writable, .git is read-only, and NexusIDE state and secret files are hidden.'
+    : 'Runs on your computer with your account’s permissions.';
+}
+
 export function createApprovalView({ container, summary, review, showWorkspace, decide, notice, fallback }) {
   const panels = new Map();
-  const describe = request => mcpApprovalText(request) || (request.path ? `write to ${request.path}`
-    : request.command ? `run ${request.command}` : request.type || 'requested action');
+  const describe = approvalSummary;
   review.onclick = () => { showWorkspace(); container.querySelector('h3')?.focus(); };
   return approvals => {
     const active = document.activeElement;
@@ -27,7 +45,10 @@ export function createApprovalView({ container, summary, review, showWorkspace, 
       title.textContent = `Approval needed: ${description}`;
       panel.setAttribute('aria-labelledby', title.id);
       const detail = document.createElement('pre'); detail.textContent = JSON.stringify(approval.request, null, 2);
-      panel.append(title, detail);
+      panel.append(title);
+      const scope = commandScopeText(approval.request);
+      if (scope) { const note = document.createElement('p'); note.className = 'approval-scope'; note.textContent = scope; panel.append(note); }
+      panel.append(detail);
       let deciding = false;
       for (const [label, allow] of [['Approve', true], ['Decline', false]]) {
         const button = document.createElement('button'); button.type = 'button'; button.textContent = label;

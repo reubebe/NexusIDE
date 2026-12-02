@@ -408,11 +408,13 @@ async function main() {
       const { planTask } = await import('./planner.js');
       const result = await planTask({ ...common, demo: options.demo });
       print(JSON.stringify(result.workflow, null, 2));
-      print(`Plan saved as ${result.name}. Review it, then use nexus team run with that name and your task.`);
+      print(`Plan saved as ${result.name}. Review it in the dashboard's Review view, or run it with nexus team run ${result.name} and your task.`);
     } else if (isTeamResume) {
       const result = await resumeWorkflow({ ...common, id: args[1] });
       print(`Workflow ${result.id}: ${result.status}`);
     } else if (isTeam) {
+      // Running a saved plan's team is the decision on that plan, wherever it starts.
+      await (await import('./review-center.js')).markPlanRun(root, args[1], { via: 'cli' }).catch(() => {});
       const result = await runWorkflow({ ...common, workflow: await loadWorkflow(root, args[1]), demo: options.demo, allowCommands: options['allow-commands'], isolated: options.isolated, checkpoint: options.checkpoint === true, concurrency: Number(options.concurrency || 2) });
       print(`Workflow ${result.id}: ${result.status}`);
     } else {

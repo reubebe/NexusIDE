@@ -21,7 +21,8 @@ Build a team of specialized AI agents for coding and research—with shared proj
 - **Talk directly with your agents.** Chat keeps durable, per-project conversations with streamed replies, inline approvals, links labelled retrieved or unverified, and handoffs you preview before they run.
 - **Build a team with clear roles.** Give each agent instructions, skills, tool permissions, and a focused memory loadout.
 - **Choose models by role.** Route agents to configured local or cloud profiles through Anthropic and compatible Chat Completions adapters. [See tested providers.](docs/providers.md)
-- **Keep control of the work.** Review plans, approve sensitive agent actions, and inspect changes in optional Git worktrees before merging.
+- **Keep control of the work.** One Review inbox for approvals, finished tasks, plans and worktree changes: tick acceptance checks before accepting, send notes back to an agent or the planner, and merge exactly the commit you reviewed.
+- **Plan work as tasks.** A task board with dependencies, blockers, priorities and acceptance checks, where only you accept work. Import a requirements document and check each task against the lines it came from before it reaches the board.
 - **Keep useful project context.** Reuse scoped, versioned memory and search incrementally indexed code and documents across tasks.
 - **Use your preferred interface.** Work through the CLI, local dashboard, macOS window, VS Code or Cursor chat panel, or Zed ACP bridge.
 

@@ -146,3 +146,18 @@ export async function mergeWorktree(root, name, approve = async () => false) {
     try { await releaseTarget?.(); } finally { await releaseRoot(); }
   }
 }
+
+/** Merge readiness of each managed worktree, read-only, for the Review Center. */
+export async function worktreeMerges(root, { limit = 20 } = {}) {
+  let porcelain;
+  try { porcelain = await listWorktrees(root); } catch { return []; }
+  const managed = path.join(await realpath(root), '.nexus', 'worktrees');
+  const names = porcelain.split('\n').filter(line => line.startsWith('worktree ')).map(line => line.slice(9))
+    .filter(entry => path.dirname(entry) === managed).map(entry => path.basename(entry)).filter(name => /^[a-z][a-z0-9-]{0,63}$/.test(name)).slice(0, limit);
+  const merges = [];
+  for (const name of names) {
+    try { merges.push({ name, ready: true, ...await mergeReview(root, await resolveWorktree(root, name), name) }); }
+    catch (error) { merges.push({ name, ready: false, reason: error.message }); }
+  }
+  return merges;
+}

@@ -49,7 +49,7 @@
         <button data-tab="agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-users"/></svg><span class="nav-text">Agents &amp; teams</span></button>
         <div class="nav-section">
           <button class="nav-section-toggle" type="button" data-section="tasks" data-default-open="true" aria-controls="nav-tasks" aria-expanded="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-tasks"/></svg><span class="nav-text">Tasks &amp; runs</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
-          <div class="nav-sub" id="nav-tasks"><button data-tab="workspace"><span class="nav-text">Tasks</span></button><button data-tab="board"><span class="nav-text">Task board</span></button><button data-tab="history"><span class="nav-text">Run library</span></button></div>
+          <div class="nav-sub" id="nav-tasks"><button data-tab="workspace"><span class="nav-text">Tasks</span></button><button data-tab="review"><span class="nav-text">Review</span><span id="review-count" class="nav-count" hidden></span></button><button data-tab="board"><span class="nav-text">Task board</span></button><button data-tab="history"><span class="nav-text">Run library</span></button></div>
         </div>
         <div class="nav-section">
           <button class="nav-section-toggle" type="button" data-section="knowledge" data-default-open="false" aria-controls="nav-knowledge" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg><span class="nav-text">Knowledge</span><svg class="icon chevron" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
@@ -130,7 +130,60 @@
       <details><summary>Exact edit plan</summary><pre id="studio-plan"></pre></details><button id="studio-apply" disabled>Approve and export</button> <button id="studio-cancel" disabled>Cancel export</button><p id="studio-status" role="status"></p>
       <h2>Export history</h2><div id="studio-jobs"></div>
     </section>
-    <section id="board" class="tab" hidden><h1>Task board</h1><p>Coordinate human and agent work. Completion is a human decision; run outcomes remain recorded separately.</p><form id="board-create"><label>Title<input id="board-title" maxlength="200" required></label><label>Description<textarea id="board-description" required></textarea></label><label><input id="board-agent" type="checkbox">Allow agents to discover and claim this task</label><button>Create task</button></form><button id="board-refresh">Refresh board</button><div id="board-cards"></div><h2>Recent execution evidence</h2><pre id="board-runs"></pre></section>
+    <section id="board" class="tab" hidden>
+      <div class="board-head">
+        <div><h1>Task board</h1><p class="helper">Plan work for people and agents. Agents can start, block and finish tasks; only you accept them.</p></div>
+        <div class="board-actions">
+          <button id="board-new" class="primary" type="button" aria-expanded="false" aria-controls="board-create">New task</button>
+          <button id="board-import" class="secondary" type="button" aria-expanded="false" aria-controls="board-intake">Import requirements</button>
+          <label class="check"><input id="board-show-archived" type="checkbox"> Show archived</label>
+        </div>
+      </div>
+      <form id="board-create" class="board-panel" hidden>
+        <h2>New task</h2>
+        <label>Title<input id="board-title" maxlength="200" required></label>
+        <label>Description<textarea id="board-description" rows="3" maxlength="20000"></textarea></label>
+        <div class="board-form-row">
+          <label>Priority<select id="board-priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label>
+          <label class="check"><input id="board-agent" type="checkbox"> Agents may see and claim it</label>
+        </div>
+        <label>Acceptance checks<small class="field-hint">One per line. You tick each one before accepting the task.</small><textarea id="board-checks" rows="3"></textarea></label>
+        <fieldset class="board-waits"><legend>Waits on</legend><div id="board-wait-options" class="board-wait-options"></div></fieldset>
+        <div class="form-actions"><button class="primary" type="submit">Create task</button><button id="board-create-cancel" class="secondary" type="button">Cancel</button></div>
+      </form>
+      <section id="board-intake" class="board-panel" aria-labelledby="board-intake-title" hidden>
+        <h2 id="board-intake-title">Import a requirements doc</h2>
+        <p class="helper">Turn a requirements document into tasks. You see each task and the lines it came from before anything reaches the board.</p>
+        <label>Document file<small class="field-hint">Markdown or plain text</small><input id="intake-file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain"></label>
+        <label>Or paste the text<textarea id="intake-text" rows="7"></textarea></label>
+        <label>Document name<input id="intake-name" maxlength="120" placeholder="requirements.md"></label>
+        <fieldset class="intake-method"><legend>How to read it</legend>
+          <label class="check"><input type="radio" name="intake-method" value="headings" checked> <span><strong>From headings.</strong> Each heading becomes a task. Instant; no model.</span></label>
+          <label class="check"><input type="radio" name="intake-method" value="model"> <span><strong>With your default model.</strong> Reads prose as well. Uses that model's tokens.</span></label>
+        </fieldset>
+        <div class="form-actions"><button id="intake-preview" class="primary" type="button">Preview tasks</button><button id="intake-close" class="secondary" type="button">Close</button></div>
+        <div id="intake-result"></div>
+      </section>
+      <p id="board-status" class="helper" role="status"></p>
+      <div id="board-cards" class="board-lanes"></div>
+      <details class="board-evidence"><summary>Recent runs and team runs</summary><pre id="board-runs"></pre></details>
+      <dialog id="board-task" class="task-sheet" aria-labelledby="board-task-title">
+        <div class="task-sheet-head">
+          <div><h2 id="board-task-title" tabindex="-1"></h2><p id="board-task-meta" class="helper"></p></div>
+          <button id="board-task-close" class="secondary" type="button">Close</button>
+        </div>
+        <p id="board-task-status" class="task-sheet-status" role="status"></p>
+        <div id="board-task-body" class="task-sheet-body"></div>
+      </dialog>
+    </section>
+    <section id="review" class="tab" hidden>
+      <h1>Review</h1>
+      <p class="helper">Decide on what agents produced. Notes stay here until you send them.</p>
+      <div class="review-layout">
+        <nav class="review-inbox" aria-label="Items to review"><div id="review-list"></div></nav>
+        <div id="review-detail" class="review-detail" tabindex="-1" aria-live="polite"></div>
+      </div>
+    </section>
     <section id="sessions" class="tab" hidden><h1>Imported sessions</h1><p>Explicitly selected Claude-style JSONL text records. Imported content is untrusted and read only. This does not resume another vendor's native session. Review for private information before handoff.</p><form id="session-import"><label>Project transcript path<input id="session-path" placeholder="exports/conversation.jsonl" required></label><label>Title<input id="session-title" maxlength="200" required></label><button>Review and import</button></form><label>Search imported text<input id="session-search" type="search"></label><label>Goal for a new task<input id="session-goal" maxlength="4000"></label><button id="session-refresh">Refresh sessions</button><div id="session-list"></div></section>
     <section id="foundry" class="tab" hidden><h1>Skill Foundry</h1><p>Draft instructions from an authorized project source. Cite source lines, review the static scan, then approve publication and assign the skill in Agents. Draft locally or explicitly send a source to a selected model. Generated quotations are checked against source lines. Executable QA is unavailable here.</p><section class="workflow-section skill-import-section" aria-labelledby="skill-import-heading"><h2 id="skill-import-heading">Import a downloaded skill</h2><div class="skill-import-actions"><button id="import-skill" type="button" class="secondary">Import a skill folder…</button><input id="import-skill-folder" type="file" webkitdirectory multiple hidden aria-label="Skill folder to import"><p id="skill-library-status" class="helper" role="status">A skill is a folder with a SKILL.md file. It is scanned before you import it. Imported skills are listed under Memory, in Installed skills, and in each agent&#39;s Skills list.</p></div>
       <form id="skill-import" class="team-builder" hidden aria-labelledby="skill-import-title">

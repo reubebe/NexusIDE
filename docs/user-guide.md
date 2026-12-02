@@ -213,7 +213,7 @@ project.
 | Conversations | Conversations | Durable conversations with one agent at a time, streamed replies, inline approvals, checked sources and handoff proposals. |
 | Projects | Files, Code map, Terminal | Browse and edit project files, follow callers and callees, and use a shell or an official provider CLI. |
 | Agents & teams | Agents & teams | Role instructions, tool permissions and memory, plus saved teams with their dependency graph and a team builder. |
-| Tasks & runs | Tasks, Task board, Run library | The task form (one agent, one team or several ticked agents), coordination cards, and saved run records. |
+| Tasks & runs | Tasks, Review, Task board, Run library | The task form (one agent, one team or several ticked agents), one inbox for decisions on agent work, task cards with dependencies and acceptance checks, and saved run records. |
 | Knowledge | Memory, Imported sessions, Skill Foundry | Notes and recall, reviewed transcript imports, and source-grounded skills. |
 | Tools | Studio, Visualizations | Local asset edits and exports, and saved charts and graphs with their sources. |
 | Settings | Connections, Appearance, About | Model accounts and routes, themes and text size, and the system diagram and guide. |
@@ -780,6 +780,9 @@ nexus run tester "Run the focused parser tests and report the exact results" --a
 Host commands run under your account. A Git worktree isolates files, not OS
 privileges. Docker command mode is optional and requires a separately installed
 Docker setup plus a pinned local image; see [sandbox boundaries](../SECURITY.md).
+In Docker mode the container has no network. Project files are writable, but
+`.git` is read-only and NexusIDE state (`.nexus`), `.env` files and key files are
+hidden, so a command cannot plant a Git hook or change NexusIDE's own settings.
 
 ### 4.4 Control failures and cost
 
@@ -816,11 +819,15 @@ you deliberately run its team.*
 
 ### 5.2 Plan first in the dashboard
 
-1. Describe the outcome in **Workspace**.
-2. Select **Plan this task first →**.
-3. Inspect the proposed steps, agent names, tasks, dependencies and approval flags.
-4. Choose the resulting `plan-…` team under **Agent or team**.
-5. Turn demo off for real work and select **Run task**.
+1. Describe the outcome in **Tasks**.
+2. Select **Plan this task first →**. When the status reads **Plan saved · Open Review to decide**, the plan is waiting for you.
+3. Open **Review** (under **Tasks & runs**) and select the plan. Each step shows its agent, what it does, what it waits for, and whether it asks for approval first.
+4. Decide:
+   - **Run this plan** starts it as a team run.
+   - **Revise with my notes** sends your notes to the planner and replaces the plan with a new one. Select **Note** on a step to write about that step. Nothing reaches the planner until you select this.
+   - **Dismiss** removes it from Review.
+
+Notes stay on record. A note that was sent says so, and a failed attempt can be sent again. The same notes are never sent twice.
 
 CLI equivalent:
 
@@ -957,6 +964,78 @@ Nexus shows revisions, paths and diff for approval, rechecks them, and permits o
 a safe fast-forward. Dirty/divergent workspaces, protected paths and unsupported
 file/filter conditions are refused. The command does not commit, push or delete
 worktrees for you.
+
+The same merge works from **Review**: committed worktree changes appear under
+**Changes to merge** with their diff, and you can add a note on any part of it.
+**Merge into …** moves your branch forward to exactly the commit you reviewed; if
+the worktree gains another commit in the meantime, the merge stops and asks you to
+review again.
+
+### 5.8 Follow each step of a team run
+
+While a team runs, open the inspector's **Team** tab. Each step shows its agent,
+status, model, tokens and time, for example `qwen3:8b · 2,559 tokens · 14 s`.
+A running step shows its time so far and, after 15 seconds without activity, how
+long it has been quiet. Steps whose provider does not report usage say
+**usage not reported** rather than showing an estimate. The same model, usage and
+timing are saved with each step in the team's run record.
+
+### 5.9 Track work on the Task board
+
+**Task board** has six lanes: **To do**, **In progress**, **Blocked**,
+**Awaiting review**, **Accepted** and **Archived** (shown with **Show archived**).
+Select **New task** to add one with a priority, acceptance checks (one per line)
+and the tasks it waits on. Select a card's title to open it.
+
+| Rule | What happens |
+| --- | --- |
+| Waits on | A task cannot start until every task it waits on is accepted. Dependencies that would make a loop are refused. |
+| Blocked | Needs a reason, which shows on the card. The reason clears when work resumes. |
+| Accepted | Only you can accept, and only after ticking every acceptance check. Agents can start, block and send tasks for review. |
+| Assigned to | Assigning a task to an agent lets that agent see it. Other agents still cannot. |
+
+Agents use the same rules through their board tools, so an agent cannot accept its
+own work or start a task out of order.
+
+![The Task board in the Nordic Light theme: lanes for To do, In progress, Blocked and Awaiting review. A high-priority card shows two acceptance checks; another card waits on it; a blocked card shows its reason.](assets/guide/task-board.png)
+
+### 5.10 Import a requirements document
+
+Select **Import requirements** on the Task board, then choose a Markdown or text
+file or paste the text.
+
+- **From headings** turns each heading into a task. A `Depends on:` line, a
+  `Priority:` line, an `Estimate:` line, a checklist (`- [ ] …`) or an
+  **Acceptance criteria** section under a heading is read into the task. Items under
+  **Open questions** are listed as questions. No model is used.
+- **With your default model** also reads prose. It costs that model's tokens. Each
+  task must quote the lines it came from; a quote that is not in the document is
+  flagged, and that task cannot be added.
+
+**Preview tasks** shows every task with its source lines before anything reaches the
+board. Tasks with a problem (an unknown dependency, a loop, a title already on the
+board, a quote that cannot be found) cannot be ticked. Ticking a task also ticks what
+it waits on. **Add … tasks to the board** adds them once, in dependency order; if
+anything fails part way, the tasks it made are removed.
+
+A model can add checks or a priority the document does not state; the preview says
+so. Read each task against its source lines before adding it.
+
+### 5.11 Decide in Review
+
+**Review** collects everything waiting for you:
+
+| Group | Your choices |
+| --- | --- |
+| Approvals waiting | Approve or decline the exact request, as in Action review. |
+| Tasks awaiting review | Tick the acceptance checks, then **Accept task**; or add notes and **Request changes**, which sends them to the task as one comment and moves it back to In progress. |
+| Plans to review | Run, revise with your notes, or dismiss (see 5.2). |
+| Changes to merge | Read the diff, add notes on any part of it, and merge exactly that commit (see 5.7). |
+
+The **Review** item in the sidebar shows how many items are waiting. A note written
+on an earlier version of a task or plan is marked as such.
+
+![Review in the Nordic Light theme: the inbox lists a task awaiting review and a plan. The plan's three steps are shown with a note on step 2 that has not been sent yet, and buttons to run, revise or dismiss the plan.](assets/guide/review.png)
 
 ## 6. Import a third-party agent or skill
 
@@ -1428,6 +1507,20 @@ Indexing sends eligible text to the configured **local** embedding service.
 Updates reuse unchanged vectors. Refresh after edits or model changes; use
 `--force` when model contents change behind the same model name. Indexing is
 explicit, not a background watcher. Read `truncated`, stale counts and warnings.
+
+To see whether embeddings help on your machine, run the memory benchmark with the
+same model:
+
+```sh
+node scripts/memory-benchmark.js --embeddings-model nomic-embed-text
+```
+
+It compares keyword search with hybrid search on 23 synthetic questions, including
+paraphrases, and checks that no other project's or agent's notes, and no deleted,
+archived or expired notes, appear in any result. On the development Mac, keyword
+search found 21 of 23 and hybrid search with `nomic-embed-text` found all 23, with no
+leaks. A small synthetic set is a check, not proof; use it to compare a new embedding
+model against the one you have.
 
 ### 9.5 Extract memories from a completed run
 

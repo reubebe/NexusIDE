@@ -76,3 +76,12 @@ test('the dashboard serves the shell modules and Design A brand files', async t 
     if (asset.endsWith('.svg')) assert.match(await response.text(), /Four folded paths converge/);
   }
 });
+
+test('team step details show recorded model, tokens and time, and leave out what was not recorded', async () => {
+  const { stepDetailText } = await import('../ui/teams.js');
+  const now = Date.parse('2026-12-02T10:01:00.000Z');
+  assert.equal(stepDetailText({ model: 'qwen3:8b', input: 1000, output: 284, startedAt: '2026-12-02T10:00:00.000Z', finishedAt: '2026-12-02T10:00:42.000Z' }, 'completed', now), 'qwen3:8b · 1,284 tokens · 42 s');
+  assert.equal(stepDetailText({ model: 'qwen3:8b', input: 10, output: 5, startedAt: '2026-12-02T09:59:00.000Z', lastAt: '2026-12-02T10:00:30.000Z' }, 'running', now), 'qwen3:8b · 15 tokens so far · running 2 min 0 s · last activity 30 s ago');
+  assert.equal(stepDetailText({ model: 'gpt-x', input: 0, output: 0, usageReported: false }, 'completed', now), 'gpt-x · usage not reported');
+  assert.equal(stepDetailText(undefined, 'queued', now), '');
+});
