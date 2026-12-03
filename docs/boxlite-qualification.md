@@ -1,10 +1,11 @@
 # BoxLite qualification
 
-**Decision (2 December 2026): go, as an opt-in backend. Not enabled yet.**
-BoxLite 0.15.0 passed every qualification check on a 32 GB Apple silicon Mac
-(macOS 27.2.1). It stays off until it is wired into agent runs with Review and
-verified inside the packaged app (see [Before it can be switched on](#before-it-can-be-switched-on)).
-Docker remains the supported sandbox; nothing falls back to host execution.
+**Decision (2 December 2026): go, as an opt-in backend.** BoxLite 0.15.0 passed every
+qualification check on a 32 GB Apple silicon Mac (macOS 27.2.1). It is now a choice in
+**Settings → Connections → Where agent commands run** (and `nexus sandbox use boxlite`),
+off by default. Its file changes come back to Review for approval. The Apple silicon
+app includes the reviewed build, and the same 13 checks passed again from the
+installed app's own Node and bundled BoxLite. Nothing falls back to host execution.
 
 ## What was checked
 
@@ -83,10 +84,28 @@ comparison and needs Docker Desktop running.
 - **No network means no installs.** Dependencies must already be in the image or in the
   copied project.
 
-## Before it can be switched on
+## How it is wired in
 
-1. Add it as a third command mode (off by default, chosen per project) whose change list
-   appears in Review for approval, with `.gitignore` applied.
-2. Bundle the pinned packages in the macOS app (about 100 MB more), and pass the installed
-   app check with a real box.
-3. Decide how several windows share BoxLite, given the one-runtime-per-folder lock.
+- **A worker process per command.** `src/boxlite-worker.js` loads BoxLite, runs one
+  command and exits, so the 100 MB native module never loads into the dashboard and the
+  state-folder lock is held only while a command runs. Another window or the CLI waits up
+  to a minute for its turn. The worker gets no provider keys.
+- **Change sets.** `src/sandbox-changes.js` stores what the command changed under
+  `.nexus/sandbox-staging/` with a record in `.nexus/sandbox-changes/`. Review shows a
+  diff per file; applying rechecks each file against the version the command started
+  from and the staged copy's hash, then deletes the copy.
+- **Packaging.** `npm run desktop:package` adds the two pinned tarballs (hash-checked,
+  no install scripts) to the Apple silicon app and records them in the build manifest.
+  BoxLite's native module keeps its own signature so its pinned hash still matches.
+  The installed app passed the standard 13 checks and the 13 BoxLite checks, and a real
+  model's command ran end to end: approval, VM, change set, Review, apply.
+
+## Still to do
+
+- **Release signing.** A notarized build must re-sign every binary, which changes the
+  module's hash. Release packaging refuses BoxLite until the signed hash is pinned at
+  build time (`NEXUS_WITHOUT_BOXLITE=1` builds without it).
+- **Change lists and `.gitignore`.** Build output such as `__pycache__/` is still offered;
+  untick it in Review.
+- **Images.** Only images pinned by digest are accepted; you choose one with the tools
+  your agents need.

@@ -31,7 +31,7 @@ export function createReview({ api, notice, decideApproval, openRun, runPlan, fo
   const $ = id => document.getElementById(id);
   const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = text; if (className) n.className = className; return n; };
   const button = (text, onclick, className = 'secondary') => { const b = node('button', text, className); b.type = 'button'; b.onclick = onclick; return b; };
-  let inbox = { tasks: [], plans: [], merges: [], notes: {} }, approvals = [], selected = null, busy = false, listKey = '';
+  let inbox = { tasks: [], plans: [], merges: [], sandbox: [], notes: {} }, approvals = [], selected = null, busy = false, listKey = '';
   const act = fn => async event => {
     event?.preventDefault?.();
     if (busy) return;
@@ -45,6 +45,7 @@ export function createReview({ api, notice, decideApproval, openRun, runPlan, fo
     ...inbox.tasks.map(t => ({ kind: 'task', id: t.id, title: t.title, detail: `${t.owner ? `From ${t.owner}` : 'Unassigned'} · ${t.checklist.filter(c => c.done).length} of ${t.checklist.length} checks` })),
     ...inbox.plans.map(p => ({ kind: 'plan', id: p.id, title: p.task.split('\n')[0].slice(0, 120), detail: `${p.steps.length} steps${p.demo ? ' · scripted demo' : ''}` })),
     ...inbox.merges.filter(m => m.ready).map(m => ({ kind: 'merge', id: m.name, title: m.name, detail: `${m.files.length} file${m.files.length === 1 ? '' : 's'} into ${m.targetBranch}` })),
+    ...(inbox.sandbox || []).map(c => ({ kind: 'sandbox', id: c.id, title: [c.command, ...c.args].join(' ').slice(0, 120), detail: `${c.agent ? `${c.agent} · ` : ''}${c.changes} file change${c.changes === 1 ? '' : 's'} in BoxLite` })),
   ];
   const count = () => onCount(items().length);
 
@@ -69,7 +70,7 @@ export function createReview({ api, notice, decideApproval, openRun, runPlan, fo
     if (!force && next === listKey) return;
     listKey = next;
     const focused = document.activeElement?.dataset?.reviewKey;
-    const groups = [['approval', 'Approvals waiting'], ['task', 'Tasks awaiting review'], ['plan', 'Plans to review'], ['merge', 'Changes to merge']];
+    const groups = [['approval', 'Approvals waiting'], ['task', 'Tasks awaiting review'], ['plan', 'Plans to review'], ['sandbox', 'Sandbox changes'], ['merge', 'Changes to merge']];
     const container = $('review-list');
     container.replaceChildren();
     if (!all.length) container.append(node('p', 'Nothing needs your review right now. Approvals, finished tasks, new plans and worktree changes appear here.', 'helper'));
@@ -113,6 +114,7 @@ export function createReview({ api, notice, decideApproval, openRun, runPlan, fo
     if (selected.kind === 'approval') return renderApproval(detail, heading, line);
     if (selected.kind === 'task') return renderTask(detail, heading, line);
     if (selected.kind === 'plan') return renderPlan(detail, heading, line);
+    if (selected.kind === 'sandbox') return renderSandbox(detail, heading, line);
     return renderMerge(detail, heading, line);
   }
 
@@ -229,6 +231,60 @@ export function createReview({ api, notice, decideApproval, openRun, runPlan, fo
     detail.append(actions);
     if (!notes.unsent) { const hint = node('p', 'Add notes on the steps you want changed, then ask for a revised plan. Nothing is sent until you do.', 'helper'); hint.id = 'review-revise-hint'; detail.append(hint); }
     detail.append(line);
+  }
+
+  const diffBlock = text => {
+    const pre = node('pre', undefined, 'review-diff');
+    for (const lineText of text.split('\n')) pre.append(node('span', lineText + '\n', lineText.startsWith('@@') ? 'diff-hunk' : lineText.startsWith('+') ? 'diff-add' : lineText.startsWith('-') ? 'diff-del' : 'diff-context'));
+    return pre;
+  };
+  async function renderSandbox(detail, heading, line) {
+    heading.textContent = 'Loading the changes…';
+    detail.replaceChildren(heading);
+    let set;
+    try { set = await api('review/sandbox/' + encodeURIComponent(selected.id)); }
+    catch (error) { detail.replaceChildren(heading, node('p', error.message, 'form-error')); return; }
+    heading.textContent = `Changes from ${[set.command, ...set.args].join(' ')}`.slice(0, 200);
+    detail.replaceChildren(heading, node('p', [set.agent ? `Run by ${set.agent}` : '', `exit code ${set.exitCode}`, `in BoxLite with ${set.image.split('@')[0]}`, new Date(set.created).toLocaleString()].filter(Boolean).join(' · '), 'helper'));
+    detail.append(node('p', 'These changes were made on a copy of the project in a virtual machine with no network. Nothing has changed in your project yet. Choose what to apply.', 'review-text'));
+    if (set.output) { const output = node('details'); output.append(node('summary', set.truncated ? 'Command output (cut at 100 KB)' : 'Command output'), node('pre', set.output, 'review-pre')); detail.append(output); }
+    const boxes = [];
+    const list = node('div', undefined, 'sandbox-files');
+    const word = { added: 'Added', modified: 'Changed', deleted: 'Deleted' };
+    for (const file of set.files) {
+      const item = node('section', undefined, 'review-diff-file sandbox-file');
+      const label = node('label', undefined, 'check'), box = node('input');
+      box.type = 'checkbox'; box.value = file.path; box.checked = !file.stale; box.disabled = file.stale;
+      boxes.push(box);
+      label.append(box, node('span', `${word[file.kind]}: ${file.path}`));
+      item.append(label);
+      if (file.stale) item.append(node('p', 'You changed this file after the command ran, so it will not be applied. Run the command again to get a fresh change.', 'form-error'));
+      if (file.note) item.append(node('p', file.note, 'form-error'));
+      if (file.binary) item.append(node('p', 'Binary file; its contents are not shown.', 'helper'));
+      else if (file.tooLarge) item.append(node('p', 'Too large to show here.', 'helper'));
+      else if (file.diff) item.append(diffBlock(file.diff));
+      else if (file.diff === '' && file.kind === 'modified') item.append(node('p', 'No line changes to show: only the end of the file or its line endings changed.', 'helper'));
+      else if (file.kind === 'added') item.append(node('p', 'Empty file.', 'helper'));
+      list.append(item);
+    }
+    detail.append(node('h3', 'Files'), list);
+    if (set.rejected.length) {
+      const rejected = node('section');
+      rejected.append(node('h3', 'Not offered'), node('p', 'These came back from the box but cannot be applied:', 'helper'));
+      const items = node('ul'); items.append(...set.rejected.map(entry => node('li', `${entry.path}: ${entry.reason}`))); rejected.append(items);
+      detail.append(rejected);
+    }
+    const actions = node('div', undefined, 'form-actions');
+    const apply = button('', act(async () => {
+      const paths = boxes.filter(box => box.checked).map(box => box.value);
+      const result = await api(`review/sandbox/${set.id}/apply`, 'POST', { paths });
+      selected = null; await load();
+      notice([`Applied ${result.applied.length} file${result.applied.length === 1 ? '' : 's'}.`, result.stale.length ? `${result.stale.length} changed here since the run and were left alone.` : '', result.refused.length ? `${result.refused.length} refused.` : ''].filter(Boolean).join(' '));
+    }), 'primary');
+    const count = () => { const n = boxes.filter(box => box.checked).length; apply.textContent = `Apply ${n} selected change${n === 1 ? '' : 's'}`; apply.disabled = !n; };
+    boxes.forEach(box => { box.onchange = count; }); count();
+    actions.append(apply, button('Discard all', act(async () => { await api(`review/sandbox/${set.id}/discard`, 'POST', {}); selected = null; await load(); notice('Discarded the sandbox changes.'); })));
+    detail.append(actions, line);
   }
 
   async function renderMerge(detail, heading, line) {

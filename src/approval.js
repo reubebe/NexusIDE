@@ -9,7 +9,7 @@ export function terminalApproval(signal) {
       approvalSignal?.throwIfAborted();
       if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
       print('\nApproval requested:\n' + JSON.stringify(request, null, 2));
-      if (['command', 'mcp-connect', 'application'].includes(request.type)) print(request.mode === 'docker' ? 'Runs in the configured Docker container with no network. Project files are writable; .git is read-only; NexusIDE state and secret files are hidden.' : 'Runs on your machine with host privileges.');
+      if (['command', 'mcp-connect', 'application'].includes(request.type)) print(request.mode === 'boxlite' ? 'Runs in a BoxLite virtual machine with no network, on a copy of the project. File changes wait in Review (or nexus sandbox apply) for your approval.' : request.mode === 'docker' ? 'Runs in the configured Docker container with no network. Project files are writable; .git is read-only; NexusIDE state and secret files are hidden.' : 'Runs on your machine with host privileges.');
       const reader = createInterface({ input: process.stdin, output: process.stdout });
       try { return (await reader.question('Allow? [y/N] ', { signal: approvalSignal })).trim().toLowerCase() === 'y'; }
       finally { reader.close(); }

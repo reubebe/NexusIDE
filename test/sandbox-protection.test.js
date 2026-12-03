@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dockerArguments, protectedMounts, runSandbox } from '../src/sandbox.js';
@@ -77,13 +77,14 @@ test('runSandbox passes the masks to Docker and hides files with an empty read-o
   process.env.PATH = `${bin}${path.delimiter}${previous}`;
   t.after(() => { process.env.PATH = previous; });
   const result = await runSandbox(root, path.join(root, 'src'), 'node', ['--version'], image);
+  const real = await realpath(root);
   assert.equal(result.code, 0);
   const [run] = (await readFile(log, 'utf8')).split('--end--\n');
   const args = run.trim().split('\n');
   const mounts = args.flatMap((arg, i) => arg === '--mount' ? [args[i + 1]] : []);
-  assert.ok(mounts.includes(`type=bind,src=${path.join(root, '.git')},dst=/workspace/.git,readonly`));
+  assert.ok(mounts.includes(`type=bind,src=${path.join(real, '.git')},dst=/workspace/.git,readonly`));
   assert.ok(mounts.includes('type=tmpfs,dst=/workspace/.nexus,tmpfs-size=4096,tmpfs-mode=0555'));
-  assert.ok(mounts.includes(`type=bind,src=${path.join(root, 'vendor', 'lib', '.git')},dst=/workspace/vendor/lib/.git,readonly`));
+  assert.ok(mounts.includes(`type=bind,src=${path.join(real, 'vendor', 'lib', '.git')},dst=/workspace/vendor/lib/.git,readonly`));
   const hiddenFiles = mounts.filter(m => m.includes('hidden-file'));
   assert.equal(hiddenFiles.length, 4, 'four protected files are hidden');
   const placeholder = hiddenFiles[0].match(/src=([^,]+)/)[1];

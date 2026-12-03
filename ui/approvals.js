@@ -23,6 +23,7 @@ export function approvalSummary(request = {}) {
 /** Where an approved command runs, in plain words. Null for other requests. */
 export function commandScopeText(request = {}) {
   if (request.type !== 'command') return null;
+  if (request.mode === 'boxlite') return 'Runs in a BoxLite virtual machine with no network, on a copy of the project without .git, NexusIDE state or secret files. Any file changes wait in Review for you to apply.';
   return request.mode === 'docker'
     ? 'Runs in a Docker container with no network. Project files are writable, .git is read-only, and NexusIDE state and secret files are hidden.'
     : 'Runs on your computer with your account’s permissions.';

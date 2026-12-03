@@ -5,6 +5,8 @@ import { buildDesktop } from './build-desktop.js';
 import { commandEnvironment, runProcess } from '../src/process.js';
 import { assertContainedSymlinks, assertDeploymentTarget, assertRuntimeMetadata, assertSystemLibraries, copyPayload, MINIMUM_MACOS, publishArtifacts, safeVersion, sha256 } from './desktop-package-utils.js';
 import { EMPTY_ENTITLEMENTS, JIT_ENTITLEMENTS, signingArguments, signingPolicy, signingPreflight, verifySignedDmg, verifySignedTarget } from './macos-signing.js';
+import { BOXLITE_PIN, verifyBoxlite } from '../src/sandbox-boxlite.js';
+import { installBoxliteTarballs, verifiedBoxliteTarballs } from './boxlite-packages.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outputDirectory = path.join(root, 'dist');
@@ -36,8 +38,9 @@ async function checked(command, args, options = {}) {
   return result.output;
 }
 
-async function inspectBinary(binary) {
-  const libraries = assertSystemLibraries(await checked('/usr/bin/otool', ['-L', binary]));
+async function inspectBinary(binary, { library = false } = {}) {
+  const ownInstallName = library ? (await checked('/usr/bin/otool', ['-D', binary])).trim().split('\n').at(-1).trim() : undefined;
+  const libraries = assertSystemLibraries(await checked('/usr/bin/otool', ['-L', binary]), { ownInstallName });
   assertDeploymentTarget(await checked('/usr/bin/otool', ['-l', binary], { maxBytes: 1000000 }));
   return libraries;
 }
@@ -112,6 +115,20 @@ export async function packageDesktop({ mode = process.env.NEXUS_SIGNING_MODE || 
     const nativeDirectory = path.join(prebuilds, `darwin-${arch}`);
     const nativeBinaries = [path.join(nativeDirectory, 'pty.node'), path.join(nativeDirectory, 'spawn-helper')];
     for (const binary of nativeBinaries) await inspectBinary(binary);
+    // BoxLite (Apple silicon only): the pinned tarballs, checked against the reviewed
+    // hashes, installed without scripts. Its native module keeps BoxLite's own
+    // signature so the pinned hash still holds inside the app.
+    let boxlite = null;
+    if (arch === 'arm64' && process.env.NEXUS_WITHOUT_BOXLITE !== '1') {
+      if (mode === 'release') throw new Error('Release builds re-sign every binary, which would break BoxLite\'s pinned hash. Build with NEXUS_WITHOUT_BOXLITE=1 until signed-hash pinning exists.');
+      const npmEnvironment = { ...buildEnvironment, npm_config_userconfig: npmUserConfig, npm_config_globalconfig: npmGlobalConfig, npm_config_cache: path.join(staging, 'npm-cache') };
+      const downloads = path.join(staging, 'boxlite-tarballs'); await mkdir(downloads);
+      const tarballs = await verifiedBoxliteTarballs({ from: process.env.NEXUS_BOXLITE_TARBALLS, into: downloads, env: npmEnvironment, cwd: staging });
+      await installBoxliteTarballs(payload, tarballs, { env: npmEnvironment });
+      const verified = await verifyBoxlite(path.join(payload, 'node_modules', '@boxlite-ai', 'boxlite'));
+      await inspectBinary(verified.addon, { library: true });
+      boxlite = { version: BOXLITE_PIN.version, addonSha256: BOXLITE_PIN.addonSha256, integrity: BOXLITE_PIN.integrity, signature: 'vendor ad-hoc, unchanged' };
+    }
     const git = await runProcess('git', ['rev-parse', 'HEAD'], { cwd: root });
     const dirty = await runProcess('git', ['status', '--porcelain'], { cwd: root });
     if (mode === 'release' && (git.code !== 0 || git.output.trim() !== expectedRevision || dirty.code !== 0 || dirty.output.trim())) throw new Error('Source changed during release packaging.');
@@ -121,6 +138,7 @@ export async function packageDesktop({ mode = process.env.NEXUS_SIGNING_MODE || 
       lockfileSha256: await sha256(path.join(payload, 'package-lock.json')),
       runtime: { ...metadata, inputSha256: await sha256(nodeBinary), systemLibraries: runtimeLibraries },
       dependencies: Object.fromEntries(Object.entries(lock.packages).filter(([name, info]) => name && !info.dev).map(([name, info]) => [name, { version: info.version, integrity: info.integrity }])),
+      boxlite,
       limitations: ['Architecture-specific build', ...(mode === 'release' ? ['Not yet notarized'] : ['No Developer ID signature or notarization']), 'No clean-machine certification', 'External tools/models/integrations require separate installation'],
     };
     await writeFile(path.join(contents, 'Resources', 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -132,6 +150,7 @@ export async function packageDesktop({ mode = process.env.NEXUS_SIGNING_MODE || 
       await verifySignedTarget(binary, policy, { jit });
     }
     await checked('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', app]);
+    if (boxlite) await checked(bundledNode, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(path.join(payload, 'src', 'sandbox-boxlite.js'))}); await m.verifyBoxlite(${JSON.stringify(path.join(payload, 'node_modules', '@boxlite-ai', 'boxlite'))});`], { cwd: staging, env: { PATH: '/usr/bin:/bin' }, timeoutMs: 30000 });
 
     // Starts a real PTY with the bundled ABI, and checks SQLite plus application dependencies.
     const smokeCode = `const assert=require('node:assert/strict'); const {createRequire}=require('node:module'); const req=createRequire(process.argv[1]); const db=new (require('node:sqlite').DatabaseSync)(':memory:'); assert.equal(db.prepare('select 1 as value').get().value,1); db.close(); for (const name of ['yaml','@modelcontextprotocol/sdk/server/index.js','@agentclientprotocol/sdk']) req.resolve(name); const pty=req('node-pty'); let output=''; const child=pty.spawn('/bin/sh',['-c','printf NEXUS_PTY_OK'],{cwd:process.cwd(),env:{PATH:'/usr/bin:/bin'}}); const timer=setTimeout(()=>{child.kill();process.exit(1)},5000); child.onData(value=>output+=value); child.onExit(value=>{clearTimeout(timer);assert.equal(value.exitCode,0);assert.match(output,/NEXUS_PTY_OK/);console.log('bundled-runtime-ok')});`;

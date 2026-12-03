@@ -71,7 +71,8 @@
     "verify:offline-desktop": "node scripts/verify-offline-desktop.js",
     "verify:accessibility": "node scripts/verify-ui-quality.js --accessibility-only",
     "verify:agent-quality": "node scripts/verify-agent-quality.js",
-    "verify:pilot": "node scripts/verify-pilot.js"
+    "verify:pilot": "node scripts/verify-pilot.js",
+    "boxlite:install": "node scripts/install-boxlite.js"
   },
   "engines": {
     "node": ">=22.18.0"

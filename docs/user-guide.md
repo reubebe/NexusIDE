@@ -1030,12 +1030,56 @@ so. Read each task against its source lines before adding it.
 | Approvals waiting | Approve or decline the exact request, as in Action review. |
 | Tasks awaiting review | Tick the acceptance checks, then **Accept task**; or add notes and **Request changes**, which sends them to the task as one comment and moves it back to In progress. |
 | Plans to review | Run, revise with your notes, or dismiss (see 5.2). |
+| Sandbox changes | Files a command changed in a BoxLite virtual machine (see 5.12). Tick the ones to keep and apply them, or discard them all. |
 | Changes to merge | Read the diff, add notes on any part of it, and merge exactly that commit (see 5.7). |
 
 The **Review** item in the sidebar shows how many items are waiting. A note written
 on an earlier version of a task or plan is marked as such.
 
 ![Review in the Nordic Light theme: the inbox lists a task awaiting review and a plan. The plan's three steps are shown with a note on step 2 that has not been sent yet, and buttons to run, revise or dismiss the plan.](assets/guide/review.png)
+
+### 5.12 Choose where agent commands run
+
+An agent can only run commands if its role has permission to and the run allows it
+(**Allow command requests**). Every command still asks for your approval. In
+**Settings → Connections → Where agent commands run**, choose what happens after
+you approve:
+
+| Choice | What the command can reach | Where its file changes go |
+| --- | --- | --- |
+| On this computer (the default) | Everything your account can reach, including the network. | Straight into the project. |
+| In a BoxLite virtual machine | A copy of the project, without `.git`, `.nexus`, `.env` or key files. No network. | Into **Review → Sandbox changes**, until you apply them. |
+| In Docker | The project folder, with `.git` read-only and NexusIDE state and secret files hidden. No network. | Straight into the project. |
+
+Pick an image pinned by digest that contains the tools your agents run (Python,
+Node and so on). The sandbox has no network, so nothing can be installed inside it,
+and the first command downloads the image. The suggested image is Python 3.12.
+
+**How BoxLite changes come back.** When a command finishes, NexusIDE compares the
+copy with your project. Links, special files, protected paths and files over 5 MB
+are never offered. The agent is told plainly that its changes are not in the project
+yet. In **Review**, each changed file shows its diff with a checkbox. **Apply
+selected changes** writes the ticked files; a file you changed yourself since the
+command ran is left alone and marked, so you can rerun the command. **Discard all**
+deletes the copy.
+
+![Review in the Nordic Light theme showing sandbox changes from python3 tools/format_readme.py run by coder: README.md is ticked, with a diff that adds a Testing section, and buttons to apply the selected change or discard all.](assets/guide/sandbox-review.png)
+
+BoxLite needs a Mac with Apple silicon and is included in the NexusIDE app for
+Apple silicon. In a source checkout, install the reviewed build first with
+`npm run boxlite:install`. Each BoxLite command starts a fresh virtual machine,
+which takes about a second once the image is downloaded. One command runs at a
+time per Mac user; another window waits up to a minute for its turn. See
+[BoxLite qualification](boxlite-qualification.md) for what was tested.
+
+The same choice from a terminal:
+
+```sh
+nexus sandbox status
+nexus sandbox use boxlite python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+nexus sandbox changes
+nexus sandbox apply CHANGE_SET_ID --all
+```
 
 ## 6. Import a third-party agent or skill
 
@@ -2120,6 +2164,8 @@ the common workflows described above:
 | Memory indexing/distillation | `nexus memory index` · `nexus memory distill RUN_ID --demo` |
 | Project retrieval | `nexus project index --mode lexical` · `nexus project search "query" --mode lexical` |
 | Worktrees | `nexus worktree create/list/diff/merge` with the action's required name. |
+| Command sandbox | `nexus sandbox status` · `use host/docker/boxlite [IMAGE@sha256:…]` · `changes` · `show ID` · `apply ID --all/PATHS` · `discard ID` |
+| BoxLite for a source checkout | `npm run boxlite:install` (Apple silicon) |
 | Storage | `nexus storage status` · `nexus storage backup FILE.sqlite` |
 | Recovery | `nexus recover` · `nexus recover activity` · `nexus recover run/workflow ID` (choose one kind). |
 | Harness evidence | `nexus harness evaluate FILE.json` |

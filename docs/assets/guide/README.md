@@ -18,7 +18,7 @@ After visual changes, inspect the generated images as well as the automated chec
 
 ## Comprehensive Markdown reference
 
-`docs/user-guide.md` has 20 chapters and 24 illustration placements. The main
+`docs/user-guide.md` has 20 chapters and 25 illustration placements. The main
 reference uses normal Markdown, local images and SVGs rather than a remote image
 service or an AI-generated screenshot. It includes a contents table, Mac/Windows
 setup, multi-account routing, Ollama, agent permissions, teams, checkpoints,

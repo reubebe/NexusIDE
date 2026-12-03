@@ -487,6 +487,20 @@
           <p id="mcp-status" class="helper" role="status"></p>
         </form>
       </section>
+      <section class="workflow-section sandbox-section" aria-labelledby="sandbox-title">
+        <header class="section-heading"><div><h2 id="sandbox-title">Where agent commands run</h2><p>Every command asks for your approval first. This decides where it runs once you approve it.</p></div></header>
+        <form id="sandbox-form" class="team-builder">
+          <fieldset class="sandbox-modes"><legend>Run agent commands</legend>
+            <label class="check"><input type="radio" name="sandbox-mode" value="host" checked> <span><strong>On this computer.</strong> Fastest. The command has your account's access to files and the network.</span></label>
+            <label class="check"><input type="radio" name="sandbox-mode" value="boxlite"> <span><strong>In a BoxLite virtual machine.</strong> No network, and a copy of the project without .git, NexusIDE state or secret files. File changes wait in Review until you apply them.</span></label>
+            <label class="check"><input type="radio" name="sandbox-mode" value="docker"> <span><strong>In Docker.</strong> No network. Changes land in the project directly, with .git read-only. Needs Docker Desktop running.</span></label>
+          </fieldset>
+          <label id="sandbox-image-field">Image<input id="sandbox-image" autocomplete="off" spellcheck="false" placeholder="python:3.12-slim@sha256:…"><small>Pinned by digest. It must contain the tools your agents run, because the sandbox has no network. The first command downloads it.</small></label>
+          <p id="sandbox-availability" class="helper"></p>
+          <div class="form-actions"><button id="sandbox-save" class="primary" type="submit">Save</button></div>
+          <p id="sandbox-status" class="helper" role="status"></p>
+        </form>
+      </section>
       <details class="workflow-section"><summary>Task and team budgets</summary><p>Limits apply across a team's stages. Token limits are checked after each response and can overshoot by one response per in-flight request. Unknown usage stops a token-budgeted run. Nexus does not track remaining subscription quota; check the official CLI.</p><form id="budget-form"><label>Model requests<input id="budget-requests" type="number" min="1" max="1000" value="40"></label><label>Reported tokens<input id="budget-tokens" type="number" min="1" max="100000000" value="200000"></label><label>Time (minutes)<input id="budget-minutes" type="number" min="1" max="60" value="15"></label><button type="submit" class="secondary">Save budgets</button></form><p id="budget-status" role="status"></p></details>
       <section class="workflow-section"><header class="section-heading"><span>02</span><div><h2>Official CLI accounts</h2><p>Use a provider's sign-in or subscription in its installed CLI. An experimental Claude subscription adapter can also power Tasks and teams. Other CLI providers run in Terminal.</p></div></header>
         <p class="helper">Saved profiles keep Claude, Codex and Gemini CLI state separate. The CLI verifies your identity, subscription and available models. Nexus does not import its tokens or bypass its limits. Stop the current terminal before switching accounts. These CLIs use their own permissions and can change project files.</p>

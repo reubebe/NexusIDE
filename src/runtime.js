@@ -20,12 +20,14 @@ import { searchWeb, searchProviders, configuredSearchProvider, normalizeSearchQu
 import { transcriptForAgent } from './video-transcripts.js';
 
 const object = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-export async function runAgent({ root, stateRoot = root, agent, task, provider, approve = async () => false, onEvent = () => {}, onDelta, maxSteps = 20, maxContextChars = 160000, signal, resume, history, webAccess = false, origin, commandMode = 'host', sandboxImage, requestBudget, evidenceTools = {} }) {
+export async function runAgent({ root, stateRoot = root, agent, task, provider, approve = async () => false, onEvent = () => {}, onDelta, maxSteps = 20, maxContextChars = 160000, signal, resume, history, webAccess = false, origin, commandMode, sandboxImage, requestBudget, evidenceTools = {} }) {
   signal?.throwIfAborted();
   if (history !== undefined && (typeof history !== 'string' || history.length > 60000)) throw new Error('Conversation history must be a bounded string.');
   if (history && resume) throw new Error('Use either conversation history or a run continuation, not both.');
   const fetchSource = evidenceTools.acquireWebSource || acquireWebSource, checkVideo = evidenceTools.verifyVideo || verifyVideo, findSources = evidenceTools.searchWeb || searchWeb;
-  const budgetLimits = (await loadConfig(stateRoot)).limits || {};
+  const loadedConfig = await loadConfig(stateRoot), budgetLimits = loadedConfig.limits || {};
+  // A mode passed in (a CLI flag or API field) wins; otherwise the project's sandbox setting applies.
+  const sandbox = commandMode ? { mode: commandMode, image: sandboxImage } : (loadedConfig.sandbox || { mode: 'host' });
   const budget = requestBudget || createRunBudget(budgetLimits);
   if (budget.signal) signal = signal ? AbortSignal.any([signal, budget.signal]) : budget.signal;
   const id = randomUUID();
@@ -191,7 +193,7 @@ export async function runAgent({ root, stateRoot = root, agent, task, provider, 
           else if (call.name === 'read_skill' && agent.skills?.length) content = await skillResource(stateRoot, agent, call.args.name, call.args.resource);
           else if (call.name === 'save_memory' && agent.memory) content = await auditedApproval({ type: 'memory', text: call.args.text }) ? JSON.stringify(await remember(stateRoot, { text: call.args.text, scope: 'agent', agent: agent.name, source: `run:${id}` })) : 'Memory declined.';
           else if (mcp.tools.some(t => t.name === call.name)) content = await mcp.call(call.name, call.args);
-          else content = await executeTool(root, agent, call.name, call.args, auditedApproval, { signal, commandMode, sandboxImage });
+          else content = await executeTool(root, agent, call.name, call.args, auditedApproval, { signal, commandMode: sandbox.mode, sandboxImage: sandbox.image, stateRoot });
         } catch (e) { threw = true; content = `Tool error: ${e.message}`; }
         const outcome = toolOutcome(call.name, content, { threw, denied: approvalDenied, mcp: mcp.tools.some(t => t.name === call.name) });
         execution[outcome]++;

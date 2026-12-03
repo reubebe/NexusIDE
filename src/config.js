@@ -7,12 +7,20 @@ import { validateEmbedding } from './embedding-config.js';
 import { credentialEndpointAllowed } from './provider-catalog.js';
 import { validateWebSearchConfig } from './web-search.js';
 
+/** Where agent commands run: on this computer (default), in Docker, or in a BoxLite VM. */
+export function validateSandbox(sandbox) {
+  if (!sandbox || typeof sandbox !== 'object' || Array.isArray(sandbox) || Object.keys(sandbox).some(k => !['mode', 'image'].includes(k))) throw new Error('Sandbox settings take a mode and an image.');
+  if (!['host', 'docker', 'boxlite'].includes(sandbox.mode)) throw new Error('Sandbox mode must be host, docker or boxlite.');
+  if (sandbox.mode === 'host' ? sandbox.image !== undefined : !(typeof sandbox.image === 'string' && /^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$/.test(sandbox.image))) throw new Error(sandbox.mode === 'host' ? 'Host mode takes no image.' : 'The sandbox image must be pinned by sha256 digest, for example python:3.12-slim@sha256:….');
+  return sandbox;
+}
 export const defaultConfig = { version: 1, providers: {}, routes: {}, limits: { maxSteps: 20, maxContextChars: 160000 }, mcp: {} };
 export async function loadConfig(root) { return validateConfig(await readState(root, 'config', 'project.json', structuredClone(defaultConfig))); }
 export function validateConfig(config) {
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!object(config) || config.version !== 1 || !object(config.providers) || !object(config.routes) || !object(config.mcp)) throw new Error('Invalid project configuration.');
-  if (Object.keys(config).some(k => !['version', 'providers', 'routes', 'limits', 'mcp', 'applications', 'embeddings', 'webSearch'].includes(k))) throw new Error('Unknown configuration field.');
+  if (Object.keys(config).some(k => !['version', 'providers', 'routes', 'limits', 'mcp', 'applications', 'embeddings', 'webSearch', 'sandbox'].includes(k))) throw new Error('Unknown configuration field.');
+  if (config.sandbox !== undefined) validateSandbox(config.sandbox);
   if (config.embeddings !== undefined) validateEmbedding(config.embeddings);
   if (config.webSearch !== undefined) validateWebSearchConfig(config.webSearch);
   for (const name of Object.keys(config.routes)) { safeName(name); if (typeof config.routes[name] !== 'string' || !Object.hasOwn(config.providers, config.routes[name])) throw new Error('Route must name a configured provider.'); }

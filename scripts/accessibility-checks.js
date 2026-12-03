@@ -343,5 +343,33 @@ await s.connect(new StdioServerTransport());
   await evaluate(`[...document.querySelectorAll('#review-detail button')].find(b => b.textContent === 'Dismiss').click()`);
   await until(`!(${planItem}) && document.getElementById('notice').textContent === 'Plan dismissed.'`);
   checks.push('review-center-revises-a-plan-from-notes-then-dismisses-it');
+
+  // A BoxLite change set: only the files ticked are applied.
+  const sandboxItem = `[...document.querySelectorAll('#review-list .review-item')].find(b => b.querySelector('.review-item-title').textContent === 'python3 format.py')`;
+  await until(`!!(${sandboxItem})`);
+  await evaluate(`(${sandboxItem}).click()`);
+  await until(`document.activeElement?.tagName === 'H2' && document.activeElement.textContent === 'Changes from python3 format.py' && !!document.querySelector('#review-detail .sandbox-file input')`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#review-detail input, #review-detail textarea, #review-detail select')].filter(e => !e.labels?.length && !e.getAttribute('aria-label')).length`), 0);
+  const applyText = `[...document.querySelectorAll('#review-detail .form-actions button')][0].textContent`;
+  assert.equal(await evaluate(applyText), 'Apply 2 selected changes');
+  await evaluate(`[...document.querySelectorAll('#review-detail .sandbox-file input')].find(i => i.value === 'notes.md').click()`);
+  assert.equal(await evaluate(applyText), 'Apply 1 selected change');
+  await evaluate(`[...document.querySelectorAll('#review-detail .form-actions button')][0].click()`);
+  await until(`!(${sandboxItem}) && document.getElementById('notice').textContent === 'Applied 1 file.'`);
+  assert.equal(await readFile(path.join(root, 'example.txt'), 'utf8'), 'Synthetic UI audit file, formatted.\n');
+  await assert.rejects(readFile(path.join(root, 'notes.md'), 'utf8'));
+  checks.push('review-center-applies-only-chosen-sandbox-changes');
+
+  // Where agent commands run: a labelled choice, saved and changed back.
+  await evaluate(`document.querySelector('[data-tab="settings"]').click()`);
+  await until(`document.getElementById('sandbox-form')?.dataset.loaded === 'true'`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#sandbox-form input')].filter(e => !e.labels?.length).length`), 0);
+  await evaluate(`{ document.querySelector('input[name="sandbox-mode"][value="docker"]').click(); }`);
+  await until(`!document.getElementById('sandbox-image-field').hidden && document.getElementById('sandbox-image').value.includes('@sha256:')`);
+  await evaluate(`document.getElementById('sandbox-form').requestSubmit()`);
+  await until(`document.getElementById('sandbox-status').textContent === 'Agent commands now run in Docker.'`);
+  await evaluate(`{ document.querySelector('input[name="sandbox-mode"][value="host"]').click(); document.getElementById('sandbox-form').requestSubmit(); }`);
+  await until(`document.getElementById('sandbox-status').textContent === 'Agent commands now run on this computer.' && document.getElementById('sandbox-image-field').hidden`);
+  checks.push('sandbox-setting-labelled-saved-and-changed-back');
   return checks;
 }

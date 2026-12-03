@@ -694,3 +694,12 @@ div.home-item:hover{background:transparent;border-color:transparent}
 #board .board-panel button{font-size:calc(13px * var(--text-scale))}
 #review-list{display:grid;gap:16px}
 .intake-caution{margin:6px 0;padding:8px 10px;border:1px solid var(--warning-line);border-radius:8px;background:var(--warning-bg)}
+/* Where agent commands run */
+.sandbox-modes{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0;display:grid;gap:10px}
+.sandbox-modes label.check{display:flex;align-items:flex-start;gap:8px;font-weight:400}
+.sandbox-modes label.check input{width:auto;margin:3px 0 0;flex:none}
+#sandbox-form .form-actions{margin-top:0}
+.sandbox-files{display:grid;gap:12px}
+.sandbox-file{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);min-width:0}
+.sandbox-file label.check{font-family:var(--font-code);overflow-wrap:anywhere}
+.diff-hunk{color:var(--muted)}

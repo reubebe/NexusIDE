@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, unlink } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { protectedName, resolveProjectPath } from './file-policy.js';
 import { runProcess } from './process.js';
 
@@ -31,18 +31,51 @@ export async function sha256File(file) {
   return hash.digest('hex');
 }
 
-/** Loads the reviewed BoxLite build only: the pinned version and native module. */
-export async function loadBoxlite(sdkDir) {
+/** Where the pinned SDK is installed: NEXUS_BOXLITE_SDK, or this checkout's (or the app's) node_modules. */
+export function boxliteSdkDir(env = process.env) {
+  return env.NEXUS_BOXLITE_SDK || fileURLToPath(new URL('../node_modules/@boxlite-ai/boxlite', import.meta.url));
+}
+/** BoxLite's own state (images, boxes). One runtime may use it at a time. */
+export function boxliteHome(env = process.env) {
+  return env.NEXUS_BOXLITE_HOME || path.join(os.homedir(), '.nexus', 'boxlite');
+}
+
+/** Checks the installed build against the pin without loading it. */
+export async function verifyBoxlite(sdkDir) {
   if (typeof sdkDir !== 'string' || !path.isAbsolute(sdkDir)) throw new Error('Name the folder of the installed @boxlite-ai/boxlite package.');
-  const pkg = JSON.parse(await readFile(path.join(sdkDir, 'package.json'), 'utf8'));
+  let pkg;
+  try { pkg = JSON.parse(await readFile(path.join(sdkDir, 'package.json'), 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') throw new Error('BoxLite is not installed. Run npm run boxlite:install, or use the NexusIDE app, which includes it.'); throw error; }
   if (pkg.name !== '@boxlite-ai/boxlite' || pkg.version !== BOXLITE_PIN.version) throw new Error(`NexusIDE was reviewed with BoxLite ${BOXLITE_PIN.version}; this folder has ${pkg.name}@${pkg.version}.`);
   const addon = path.join(path.dirname(sdkDir), 'boxlite-darwin-arm64', 'boxlite.darwin-arm64.node');
-  if (await sha256File(addon) !== BOXLITE_PIN.addonSha256) throw new Error('The BoxLite native module does not match the reviewed build.');
+  if (await sha256File(addon).catch(() => null) !== BOXLITE_PIN.addonSha256) throw new Error('The BoxLite native module does not match the reviewed build.');
+  return { sdkDir, addon, version: pkg.version };
+}
+
+/** Loads the reviewed BoxLite build only: the pinned version and native module. */
+export async function loadBoxlite(sdkDir) {
+  await verifyBoxlite(sdkDir);
   return import(pathToFileURL(path.join(sdkDir, 'dist', 'index.js')).href);
 }
 
-/** Can BoxLite run here? Reasons are given when it cannot. */
-export async function boxliteProbe({ sdkDir, platform = process.platform, arch = process.arch, darwinMajor = Number(os.release().split('.')[0]) } = {}) {
+/**
+ * Opens the runtime. Another process (another window, or the CLI) may hold the
+ * state folder; wait for it briefly rather than fail at once.
+ */
+export async function openBoxliteRuntime(sdk, home, { waitMs = 60000, pauseMs = 1000 } = {}) {
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  const ends = Date.now() + waitMs;
+  for (;;) {
+    try { return new (sdk.getJsBoxlite())({ homeDir: home }); }
+    catch (error) {
+      if (!/already using directory/i.test(String(error?.message)) || Date.now() > ends) throw /already using directory/i.test(String(error?.message)) ? new Error('BoxLite is busy in another NexusIDE window or command. Try again when it finishes.') : error;
+      await new Promise(resolve => setTimeout(resolve, pauseMs));
+    }
+  }
+}
+
+/** Can BoxLite run here? Reasons are given when it cannot. `load: false` verifies without loading the native module. */
+export async function boxliteProbe({ sdkDir = boxliteSdkDir(), load = true, platform = process.platform, arch = process.arch, darwinMajor = Number(os.release().split('.')[0]) } = {}) {
   const reasons = [];
   if (platform !== 'darwin' || arch !== 'arm64') reasons.push('BoxLite needs a Mac with Apple silicon.');
   else {
@@ -51,7 +84,7 @@ export async function boxliteProbe({ sdkDir, platform = process.platform, arch =
     if (hv?.output?.trim() !== '1') reasons.push('This Mac reports no hypervisor support.');
   }
   let sdk = null;
-  if (!reasons.length) { try { sdk = await loadBoxlite(sdkDir); } catch (error) { reasons.push(error.message); } }
+  if (!reasons.length) { try { sdk = load ? await loadBoxlite(sdkDir) : (await verifyBoxlite(sdkDir), null); } catch (error) { reasons.push(error.message); } }
   return { available: !reasons.length, reasons, version: BOXLITE_PIN.version, sdk };
 }
 
@@ -144,10 +177,12 @@ let active = 0;
  * change set. The caller reviews the changes and calls importChanges, then
  * discard() to delete the staged copy.
  */
-export async function runInBoxlite({ sdk, runtime, root, cwd, command, args = [], image, signal, limits = BOXLITE_LIMITS, onEvent = () => {} }) {
+export async function runInBoxlite({ sdk, runtime, root, cwd, command, args = [], image, signal, limits = BOXLITE_LIMITS, onEvent = () => {}, exportTo }) {
   if (!DIGEST_IMAGE.test(image ?? '')) throw new Error('The sandbox image must be pinned by sha256 digest.');
   if (typeof command !== 'string' || !command || command.includes('\0') || !Array.isArray(args) || args.some(a => typeof a !== 'string' || a.includes('\0'))) throw new Error('Expected an executable and string arguments.');
-  const relative = path.relative(root, cwd ?? root);
+  // Compare real paths: on macOS, /var and /tmp are links into /private.
+  root = await realpath(root);
+  const relative = path.relative(root, await realpath(cwd ?? root));
   if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || relative.split(path.sep).some(protectedName)) throw new Error('The working folder must be an ordinary folder inside the project.');
   if (active >= limits.activeBoxes) throw new Error(`${limits.activeBoxes} sandboxes are already running. Wait for one to finish.`);
   active++;
@@ -181,7 +216,12 @@ export async function runInBoxlite({ sdk, runtime, root, cwd, command, args = []
     const result = await execution.wait();
     signal?.removeEventListener('abort', kill);
     Object.assign(receipt, { exitCode: result.exitCode, truncated, finished: new Date().toISOString() });
-    exportDir = await mkdtemp(path.join(os.tmpdir(), 'nexus-boxlite-out-'));
+    if (exportTo !== undefined) {
+      if (typeof exportTo !== 'string' || !path.isAbsolute(exportTo)) throw new Error('Export folder must be absolute.');
+      await mkdir(exportTo, { recursive: true, mode: 0o700 });
+      if ((await readdir(exportTo)).length) throw new Error('Export folder must be empty.');
+      exportDir = exportTo;
+    } else exportDir = await mkdtemp(path.join(os.tmpdir(), 'nexus-boxlite-out-'));
     await box.copyOut('/workspace/.', exportDir, { recursive: true, overwrite: true, followSymlinks: false });
     const checked = await exportChanges(exportDir, snapshot.manifest, limits);
     receipt.export = { changes: checked.changes.length, rejected: checked.rejected.length, bytes: checked.changedBytes };

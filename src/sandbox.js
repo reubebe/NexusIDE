@@ -1,6 +1,6 @@
 import { runProcess } from './process.js';
 import { randomUUID } from 'node:crypto';
-import { lstat, open, readdir, unlink } from 'node:fs/promises';
+import { lstat, open, readdir, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { protectedName } from './file-policy.js';
 import { stateDir } from './state.js';
@@ -67,6 +67,8 @@ export function dockerArguments(root, cwd, command, args, image, name, protected
 }
 export async function runSandbox(root, cwd, command, args, image, signal) {
   const name = `nexus-${randomUUID()}`;
+  // Compare real paths: on macOS, /var and /tmp are links into /private.
+  root = await realpath(root); cwd = await realpath(cwd);
   const hidden = await protectedMounts(root);
   const placeholder = hidden.some(entry => entry.access === 'hidden' && !entry.directory) ? await hiddenFilePlaceholder(root) : null;
   const dockerArgs = dockerArguments(root, cwd, command, args, image, name, hidden, placeholder);

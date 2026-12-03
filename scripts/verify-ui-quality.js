@@ -12,6 +12,8 @@ import { createVisualArtifact } from '../src/artifacts.js';
 import { checkAccessibility } from './accessibility-checks.js';
 import { createBoardTask, updateBoardTask } from '../src/task-board.js';
 import { planTask } from '../src/planner.js';
+import { createHash } from 'node:crypto';
+import { runBoxliteCommand } from '../src/sandbox-changes.js';
 import { THEMES } from '../ui/themes.js';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
@@ -77,6 +79,15 @@ try {
   const notesClaimed = await updateBoardTask(root, notesCard.id, { revision: 1, claim: true }, coder);
   await updateBoardTask(root, notesCard.id, { revision: notesClaimed.revision, status: 'review' }, coder);
   await planTask({ root, task: 'Plan the synthetic release', demo: true });
+  // A BoxLite change set, made by a stand-in for the worker: no VM is started.
+  const digestOf = text => createHash('sha256').update(text).digest('hex');
+  await runBoxliteCommand({ root, command: 'python3', args: ['format.py'], agent: 'coder', image: 'python:3.12-slim@sha256:' + '0'.repeat(64), runWorker: async request => {
+    await mkdir(request.exportTo, { recursive: true });
+    await writeFile(path.join(request.exportTo, 'example.txt'), 'Synthetic UI audit file, formatted.\n');
+    await writeFile(path.join(request.exportTo, 'notes.md'), '# Notes\n\nWritten in the sandbox.\n');
+    return { ok: true, exitCode: 0, output: 'formatted 1 file\n', truncated: false, cancelled: false, receipt: {}, rejected: [{ path: '.env', reason: 'protected path' }],
+      changes: [{ path: 'example.txt', kind: 'modified', size: 36, sha256: digestOf('Synthetic UI audit file, formatted.\n'), baseSha256: digestOf('Synthetic UI audit file.\n') }, { path: 'notes.md', kind: 'added', size: 32, sha256: digestOf('# Notes\n\nWritten in the sandbox.\n'), baseSha256: null }] };
+  } });
   server = await startServer({ root, port: 0 });
   chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-sync', '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
   let startError; chrome.once('error', error => { startError = error; });
@@ -161,6 +172,23 @@ try {
       const sheetFile = `failure-${theme}-board-task-sheet-${width}.png`; await writeFile(path.join(output, sheetFile), Buffer.from(sheetShot.data, 'base64')); receipt.screenshots.push(sheetFile);
     }
     await evaluate(`document.getElementById('board-task').close()`);
+    // A BoxLite change set in Review, with its diffs.
+    await evaluate(`document.querySelector('[data-tab="review"]').click()`);
+    await until(`[...document.querySelectorAll('#review-list .review-item .review-item-title')].some(t => t.textContent === 'python3 format.py')`);
+    await evaluate(`[...document.querySelectorAll('#review-list .review-item')].find(b => b.querySelector('.review-item-title').textContent === 'python3 format.py').click()`);
+    await until(`!!document.querySelector('#review-detail .sandbox-file .review-diff')`);
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const sandboxMetrics = await evaluate(inspect), sandboxIssues = [];
+    if (sandboxMetrics.scrollWidth > width) sandboxIssues.push(`horizontal overflow ${sandboxMetrics.scrollWidth}px`);
+    if (sandboxMetrics.mainOverflow > 1) sandboxIssues.push(`horizontal overflow of ${sandboxMetrics.mainOverflow}px inside the main view`);
+    if (sandboxMetrics.unnamed.length) sandboxIssues.push(`${sandboxMetrics.unnamed.length} unnamed visible controls`);
+    if (sandboxMetrics.contrastFailures.length) sandboxIssues.push(`${sandboxMetrics.contrastFailures.length} sampled contrast failures`);
+    receipt.checks.push({ theme, width, tab: 'review-sandbox', ...sandboxMetrics, issues: sandboxIssues });
+    if (sandboxIssues.length) {
+      receipt.failures.push({ theme, width, tab: 'review-sandbox', issues: sandboxIssues });
+      const sandboxShot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      const sandboxFile = `failure-${theme}-review-sandbox-${width}.png`; await writeFile(path.join(output, sandboxFile), Buffer.from(sandboxShot.data, 'base64')); receipt.screenshots.push(sandboxFile);
+    }
     await evaluate('document.querySelector("[data-tab=visualizations]").click()');
     const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     const filename = `visualizations-${theme}-${width}.png`; await writeFile(path.join(output, filename), Buffer.from(shot.data, 'base64')); receipt.screenshots.push(filename);

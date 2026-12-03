@@ -76,6 +76,11 @@ const help = `NexusIDE · One runtime. Any agent. Any model.
   nexus worktree create|diff <name>        Create or inspect worktree
   nexus worktree list                      List worktrees
   nexus worktree merge <name>              Review and approve a fast-forward merge
+  nexus sandbox status                     Where agent commands run, and what is available
+  nexus sandbox use host|docker|boxlite [image]  Choose it; images are pinned by digest
+  nexus sandbox changes | show <id>        BoxLite change sets waiting for approval
+  nexus sandbox apply <id> --all|<paths>   Apply chosen changes; files changed here are refused
+  nexus sandbox discard <id>               Delete a change set without applying it
   nexus desktop                           Open the native macOS workspace
   nexus serve [--port 4317]                Local dashboard
   nexus terminal                          Interactive terminal wrapper
@@ -359,6 +364,25 @@ async function main() {
     if (args[0] === 'list') return print(await listWorktrees(root));
     if (args[0] === 'diff') return print(await inspectWorktree(root, args[1]));
   }
+  if (command === 'sandbox') {
+    const sandbox = await import('./sandbox-changes.js');
+    const where = setting => setting.mode === 'boxlite' ? `in BoxLite virtual machines (${setting.image})` : setting.mode === 'docker' ? `in Docker (${setting.image})` : 'on this computer, after approval';
+    if (!args[0] || args[0] === 'status') {
+      const status = await sandbox.sandboxStatus(root);
+      return print([`Agent commands run ${where(status.setting)}.`, `BoxLite: ${status.boxlite.available ? `available (${status.boxlite.version})` : `not available. ${status.boxlite.reasons.join(' ')}`}`, `Docker: ${status.docker.installed ? 'installed' : 'not found'}`, `Change sets waiting: ${status.pending}`].join('\n'));
+    }
+    if (args[0] === 'use') return print(`Agent commands now run ${where(await sandbox.saveSandboxSetting(root, args[1] === 'host' ? { mode: 'host' } : { mode: args[1], image: args[2] }))}.`);
+    if (args[0] === 'changes') return print((await sandbox.listSandboxChanges(root)).map(r => `${r.id}  ${r.agent || '-'}  ${[r.command, ...r.args].join(' ')}  ${r.changes.length} change${r.changes.length === 1 ? '' : 's'}`).join('\n') || 'No change sets are waiting.');
+    if (args[0] === 'show') return print(JSON.stringify(await sandbox.sandboxChangeDetail(root, args[1]), null, 2));
+    if (args[0] === 'apply') {
+      const record = await sandbox.readSandboxChange(root, args[1]);
+      const paths = options.all === true || args.includes('--all') ? record.changes.map(change => change.path) : args.slice(2).filter(entry => !entry.startsWith('--'));
+      const result = await sandbox.applySandboxChanges(root, args[1], { paths });
+      return print([`Applied: ${result.applied.join(', ') || 'none'}`, ...(result.stale.length ? [`Not applied, changed here since the run: ${result.stale.map(s => s.path).join(', ')}`] : []), ...(result.refused.length ? [`Refused: ${result.refused.map(r => `${r.path} (${r.reason})`).join(', ')}`] : [])].join('\n'));
+    }
+    if (args[0] === 'discard') { await sandbox.discardSandboxChanges(root, args[1]); return print('Discarded the change set.'); }
+    throw new Error('Use nexus sandbox status | use host|docker|boxlite [image] | changes | show <id> | apply <id> --all|<paths> | discard <id>.');
+  }
   if (command === 'status' || (command === 'team' && args[0] === 'status')) {
     const folder = command === 'status' ? 'runs' : 'workflows';
     const id = command === 'status' ? args[0] : args[1];
@@ -402,7 +426,7 @@ async function main() {
   const controller = new AbortController();
   const cancel = () => controller.abort(new Error('Run cancelled.'));
   process.on('SIGINT', cancel); process.on('SIGTERM', cancel);
-  const common = { root, task, approve: terminalApproval(controller.signal), signal: controller.signal, commandMode: options['sandbox-image'] ? 'docker' : 'host', sandboxImage: options['sandbox-image'], onEvent: e => { if (e.type === 'text') print(e.text); else if (['tool', 'step-start', 'finish'].includes(e.type)) print(`${e.step || ''} ${e.type}: ${e.name || e.status || ''}`); } };
+  const common = { root, task, approve: terminalApproval(controller.signal), signal: controller.signal, commandMode: options['sandbox-image'] ? 'docker' : undefined, sandboxImage: options['sandbox-image'], onEvent: e => { if (e.type === 'text') print(e.text); else if (['tool', 'step-start', 'finish'].includes(e.type)) print(`${e.step || ''} ${e.type}: ${e.name || e.status || ''}`); } };
   try {
     if (command === 'plan') {
       const { planTask } = await import('./planner.js');

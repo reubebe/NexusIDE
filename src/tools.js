@@ -2,6 +2,7 @@ import { lstat, readdir, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { runProcess } from './process.js';
 import { runSandbox } from './sandbox.js';
+import { boxliteToolResult, runBoxliteCommand } from './sandbox-changes.js';
 import { searchProject } from './search.js';
 import { protectedName, resolveProjectPath } from './file-policy.js';
 export { resolveProjectPath } from './file-policy.js';
@@ -23,7 +24,7 @@ export const toolDefinitions = [
   { name: 'search_code', description: 'Bounded case-insensitive literal text search in project files, with file and line references. No regex execution.', parameters: schema({ query: { type: 'string' } }) },
   { name: 'git_status', description: 'Read Git status for this workspace.', parameters: schema({}) },
   { name: 'git_diff', description: 'Read tracked changes against HEAD, without external diff programs or text converters.', parameters: schema({}) },
-  { name: 'run_command', description: 'Run an executable with arguments after explicit approval. This is host execution, not a sandbox. No shell expansion. Timeout 60 seconds; combined output capped at 100 KB.', parameters: schema({ command: { type: 'string' }, args: { type: 'array', items: { type: 'string' } }, path: projectPath }) },
+  { name: 'run_command', description: 'Run an executable with arguments after explicit approval. It runs on this computer unless the project sets a sandbox (Docker, or a BoxLite VM whose file changes wait for approval in Review); the result says where it ran. No shell expansion. Timeout 60 seconds; combined output capped at 100 KB.', parameters: schema({ command: { type: 'string' }, args: { type: 'array', items: { type: 'string' } }, path: projectPath }) },
   { name: 'list_files', description: 'List one project directory. Pass path:"." to list the project root. Protected paths are omitted.', parameters: schema({ path: projectPath }) },
   { name: 'read_file', description: 'Read a UTF-8 project file, up to 100 KB.', parameters: schema({ path: projectPath }) },
   { name: 'write_file', description: 'Create or replace a UTF-8 file in an existing directory after user approval.', parameters: schema({ path: projectPath, content: { type: 'string' } }) },
@@ -31,7 +32,7 @@ export const toolDefinitions = [
 export function availableTools(agent) {
   return toolDefinitions.filter(t => ['preview_media_edit', 'render_animation', 'export_video_comparison', 'studio_edit'].includes(t.name) ? agent.permissions?.execute === true && agent.permissions?.write === true : t.name === 'run_command' ? agent.permissions?.execute === true : ['write_file', 'create_visualization', 'update_board_task'].includes(t.name) ? agent.permissions?.write === true : agent.permissions?.read === true);
 }
-export async function executeTool(root, agent, name, args, approve, { signal, commandMode = 'host', sandboxImage } = {}) {
+export async function executeTool(root, agent, name, args, approve, { signal, commandMode = 'host', sandboxImage, stateRoot = root } = {}) {
   signal?.throwIfAborted();
   if (!availableTools(agent).some(t => t.name === name)) throw new Error(`Permission denied: ${name}`);
   if (!args || typeof args !== 'object') throw new Error('Invalid tool arguments.');
@@ -89,10 +90,11 @@ export async function executeTool(root, agent, name, args, approve, { signal, co
   if (name === 'run_command') {
     if (typeof args.command !== 'string' || !args.command || args.command.includes('\0') || !Array.isArray(args.args) || args.args.some(a => typeof a !== 'string' || a.includes('\0'))) throw new Error('Expected executable and string arguments.');
     if (!(await lstat(file)).isDirectory()) throw new Error('Command path must be a directory.');
-    if (!['host', 'docker'].includes(commandMode)) throw new Error('Invalid command mode.');
+    if (!['host', 'docker', 'boxlite'].includes(commandMode)) throw new Error('Invalid command mode.');
     if ((await approve({ type: 'command', command: args.command, args: args.args, cwd: file, mode: commandMode, image: sandboxImage })) !== true) return 'Command declined by user.';
     signal?.throwIfAborted();
     await resolveProjectPath(root, args.path);
+    if (commandMode === 'boxlite') return JSON.stringify(boxliteToolResult(await runBoxliteCommand({ root, stateRoot, cwd: file, command: args.command, args: args.args, image: sandboxImage, signal, agent: agent.name })));
     return JSON.stringify(commandMode === 'docker' ? await runSandbox(root, file, args.command, args.args, sandboxImage, signal) : await runProcess(args.command, args.args, { cwd: file, signal }));
   }
   if (name === 'list_files') {

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { listState, readState, writeState } from './state.js';
 import { getBoardTask, listBoardTasks, updateBoardTask } from './task-board.js';
 import { mergeWorktree, worktreeMerges } from './worktrees.js';
+import { listSandboxChanges } from './sandbox-changes.js';
 
 // One place to decide what agents produced: tasks awaiting acceptance, plans
 // awaiting a go-ahead, and worktree commits awaiting a merge. Notes are tied
@@ -92,6 +93,7 @@ export async function reviewInbox(root) {
     tasks: tasks.map(task => ({ ...task, version: taskVersion(task) })),
     plans: plans.map(({ id, name, task, created, demo, run, workflow }) => ({ id, name, task, created, demo: demo === true, run: run || null, steps: workflow.steps })),
     merges: merges.map(m => m.ready ? { name: m.name, ready: true, files: m.files, before: m.before, after: m.after, targetBranch: m.targetBranch, sourceBranch: m.sourceBranch } : { name: m.name, ready: false, reason: m.reason }),
+    sandbox: (await listSandboxChanges(root)).map(({ id, created, agent, command, args, cwd, exitCode, changes, rejected }) => ({ id, created, agent, command, args, cwd, exitCode, changes: changes.length, rejected: rejected.length })),
     notes,
   };
 }

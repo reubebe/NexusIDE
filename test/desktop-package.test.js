@@ -103,3 +103,9 @@ test('failed multi-artifact publication restores every prior artifact', async t 
   assert.equal(await readFile(path.join(root, 'release.app'), 'utf8'), 'old app');
   assert.equal(await readFile(path.join(root, 'release.dmg'), 'utf8'), 'old image');
 });
+
+test('a native library may list its own install name, which is not a dependency', () => {
+  const output = 'boxlite.node:\n\t/Users/runner/work/out/libboxlite_node.dylib (compatibility version 0.0.0, current version 0.0.0)\n\t/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 1.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)';
+  assert.throws(() => assertSystemLibraries(output), /Non-system dynamic dependencies/);
+  assert.deepEqual(assertSystemLibraries(output, { ownInstallName: '/Users/runner/work/out/libboxlite_node.dylib' }), ['/System/Library/Frameworks/Security.framework/Versions/A/Security', '/usr/lib/libSystem.B.dylib']);
+});

@@ -14,6 +14,8 @@ import { remember } from '../src/memory.js';
 import { startServer } from '../src/server.js';
 import { createBoardTask, updateBoardTask } from '../src/task-board.js';
 import { planTask } from '../src/planner.js';
+import { createHash } from 'node:crypto';
+import { runBoxliteCommand } from '../src/sandbox-changes.js';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const images = path.join(repository, 'docs', 'assets', 'guide');
@@ -273,6 +275,22 @@ try {
   await evaluate('document.activeElement?.blur(); window.scrollTo(0, 0)');
   await screenshot('review.png');
   receipt.checks.push({ flow: 'board-and-review-captures', cards: 4, planNote: true });
+  // A BoxLite change set, made by a stand-in for the worker: no VM is started.
+  const digestOf = text => createHash('sha256').update(text).digest('hex');
+  await runBoxliteCommand({ root, command: 'python3', args: ['tools/format_readme.py'], agent: 'coder', image: 'python:3.12-slim@sha256:' + '0'.repeat(64), runWorker: async request => {
+    await mkdir(request.exportTo, { recursive: true });
+    await writeFile(path.join(request.exportTo, 'README.md'), '# Example project\n\nA synthetic project used only for NexusIDE guide screenshots.\n\n## Testing\n\nRun the tests before every commit.\n');
+    return { ok: true, exitCode: 0, output: 'Formatted README.md\n', truncated: false, cancelled: false, receipt: {}, rejected: [{ path: '.env', reason: 'protected path' }],
+      changes: [{ path: 'README.md', kind: 'modified', size: 120, sha256: digestOf('# Example project\n\nA synthetic project used only for NexusIDE guide screenshots.\n\n## Testing\n\nRun the tests before every commit.\n'), baseSha256: digestOf('# Example project\n\nA synthetic project used only for NexusIDE guide screenshots.\n') }] };
+  } });
+  await evaluate(`document.querySelector('[data-tab="home"]').click()`);
+  await selectTab('review');
+  await until(`[...document.querySelectorAll('#review-list .review-item .review-item-title')].some(t => t.textContent === 'python3 tools/format_readme.py')`, 'sandbox change set');
+  await evaluate(`[...document.querySelectorAll('#review-list .review-item')].find(b => b.querySelector('.review-item-title').textContent === 'python3 tools/format_readme.py').click()`);
+  await until(`!!document.querySelector('#review-detail .sandbox-file .review-diff')`, 'sandbox diff');
+  await evaluate('document.activeElement?.blur(); window.scrollTo(0, 0)');
+  await screenshot('sandbox-review.png');
+  receipt.checks.push({ flow: 'sandbox-review-capture' });
 
   for (const size of [{ width: 1280, height: 960 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
     await viewport(size.width, size.height);

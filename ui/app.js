@@ -21,6 +21,7 @@ import { createHome } from './home.js';
 import { createTeams } from './teams.js';
 import { createBoard } from './board.js';
 import { createReview } from './review.js';
+import { createSandboxSettings } from './sandbox-settings.js';
 const $ = id => document.getElementById(id);
 const initialToken = location.hash.slice(1);
 if (/^[a-f0-9]{64}$/.test(initialToken)) { sessionStorage.setItem('nexus-token', initialToken); history.replaceState(null, '', '/'); }
@@ -118,7 +119,7 @@ function showTab(tab) {
   if (state) shell?.updateStatus({ state, config: projectConfig, demo: currentDemo() });
   saveUiState({ lastView: tab });
   if (tab === 'home') { home?.show(); loadProjectConfig(); }
-  if (tab === 'settings') loadProjectConfig();
+  if (tab === 'settings') { loadProjectConfig(); action(() => sandboxSettings.load())(); }
   if (tab === 'foundry') action(() => foundry.load())();
   if (tab === 'settings') action(() => providerKeys.load())();
   if (tab === 'board') action(() => board.load())();
@@ -219,6 +220,7 @@ function renderInspector(job, activity) {
   }
 }
 const coordination = createCoordination({api,openRun:openRunRecord,notice:message=>{$('notice').textContent=message;},handoff:task=>{$('task').value=task;showTab('workspace');$('task').focus();}});
+const sandboxSettings = createSandboxSettings({ api });
 // Task board and Review Center.
 const board = createBoard({ api, notice: message => { $('notice').textContent = message; }, openRun: openRunRecord, agents: () => state?.agents || [] });
 const review = createReview({ api, notice: message => { $('notice').textContent = message; }, decideApproval, openRun: openRunRecord,

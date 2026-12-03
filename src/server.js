@@ -4,6 +4,7 @@ import { renderAnimation, exportComparison, readMotionMedia } from './motion.js'
 import { studioCapabilities, importStudioAsset, listStudioAssets, readStudioAsset, readStudioPreview, planStudioEdit, executeStudioPlan, studioHistory, removeStudioAsset, cleanupStudioScratch, recoverStudioJob } from './studio.js';
 import { boardOverview, createBoardTask, updateBoardTask } from './task-board.js';
 import { commitRequirements, previewRequirements, readRequirements } from './prd-intake.js';
+import { applySandboxChanges, discardSandboxChanges, sandboxChangeDetail, sandboxStatus, saveSandboxSetting } from './sandbox-changes.js';
 import { addReviewNote, beginPlanRevision, decidePlan, finishPlanRevision, markPlanRun, mergeDetail, mergeReviewed, removeReviewNote, requestTaskChanges, reviewInbox, reviewedPlanFor } from './review-center.js';
 import { importSession, listImportedSessions, removeImportedSession, sessionHandoff } from './session-import.js';
 import { accountOverview, updateAccountProfile } from './account-control.js';
@@ -59,7 +60,7 @@ const publicAssets = new Map([
   ['/', ['ui/index.html', 'text/html']],
   ['/guide', ['ui/guide.html', 'text/html']],
   ['/user-guide.md', ['docs/user-guide.md', 'text/plain']],
-  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js', 'board.js', 'review.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
+  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js', 'board.js', 'review.js', 'sandbox-settings.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
   ['/vendor/xterm.mjs', ['node_modules/@xterm/xterm/lib/xterm.mjs', 'text/javascript']],
   ['/vendor/addon-fit.mjs', ['node_modules/@xterm/addon-fit/lib/addon-fit.mjs', 'text/javascript']],
   ['/vendor/xterm.css', ['node_modules/@xterm/xterm/css/xterm.css', 'text/css']],
@@ -225,6 +226,13 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
       if(req.method==='GET'&&assuranceRoute)return send(res,200,await auditRun(root,assuranceRoute[1]));
       if(req.method==='GET'&&pathname==='/api/board')return send(res,200,await boardOverview(root));
       if(req.method==='POST'&&pathname==='/api/board')return send(res,201,await createBoardTask(root,await body(req),{kind:'human',id:'local-user'}));
+      // Where agent commands run, and BoxLite change sets waiting in Review.
+      if(req.method==='GET'&&pathname==='/api/sandbox')return send(res,200,await sandboxStatus(root));
+      if(req.method==='PUT'&&pathname==='/api/sandbox'){const input=await body(req);await writeConfiguration(()=>saveSandboxSetting(root,input));return send(res,200,await sandboxStatus(root));}
+      const sandboxRoute=pathname.match(/^\/api\/review\/sandbox\/([a-f0-9-]{36})(?:\/(apply|discard))?$/);
+      if(req.method==='GET'&&sandboxRoute&&!sandboxRoute[2])return send(res,200,await sandboxChangeDetail(root,sandboxRoute[1]));
+      if(req.method==='POST'&&sandboxRoute?.[2]==='apply')return send(res,200,await applySandboxChanges(root,sandboxRoute[1],await body(req)));
+      if(req.method==='POST'&&sandboxRoute?.[2]==='discard')return send(res,200,await discardSandboxChanges(root,sandboxRoute[1]));
       // Review Center: decisions on agent work. Approvals stay on /api/approval.
       if(req.method==='GET'&&pathname==='/api/review')return send(res,200,await reviewInbox(root));
       if(req.method==='POST'&&pathname==='/api/review/notes')return send(res,201,await addReviewNote(root,await body(req)));
@@ -535,7 +543,7 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
         if (!distill && (typeof data.task !== 'string' || !data.task.trim() || data.task.length > 30000)) throw new Error('Provide a task under 30000 characters.');
         const reviewedPlan = data.reviewedPlan === undefined || distill ? null : await reviewedPlanFor(root, data.reviewedPlan, data.team);
         const job = await launchJob('task', async ({ id, job, controller, approve }) => {
-          const options = { root, accountHome, task: data.task, signal: controller.signal, approve, commandMode: data.sandboxImage ? 'docker' : 'host', sandboxImage: data.sandboxImage, onEvent: event => { job.events.push(event); if (job.events.length > 300) job.events.shift(); trackStep(job, event); } };
+          const options = { root, accountHome, task: data.task, signal: controller.signal, approve, commandMode: data.sandboxImage ? 'docker' : undefined, sandboxImage: data.sandboxImage, onEvent: event => { job.events.push(event); if (job.events.length > 300) job.events.shift(); trackStep(job, event); } };
           if (distill) {
             const run = await readState(root, 'runs', `${safeName(data.runId)}.json`);
             if (run.status !== 'completed') throw new Error('Memory distillation requires a completed run.');

@@ -12,8 +12,9 @@ export function assertRuntimeMetadata(metadata, arch) {
   if (metadata.platform !== 'darwin' || metadata.arch !== arch || !['arm64', 'x64'].includes(arch)) throw new Error('Node runtime must match the macOS build architecture.');
 }
 
-export function assertSystemLibraries(output) {
-  const dependencies = output.split('\n').filter(line => /^\s+\S/.test(line)).map(line => line.trim().split(' (compatibility version')[0]);
+export function assertSystemLibraries(output, { ownInstallName } = {}) {
+  // A dynamic library lists its own install name first; that is not a dependency.
+  const dependencies = output.split('\n').filter(line => /^\s+\S/.test(line)).map(line => line.trim().split(' (compatibility version')[0]).filter(name => name !== ownInstallName);
   if (!dependencies.length) throw new Error('Could not inspect Mach-O runtime dependencies.');
   const external = dependencies.filter(name => !name.startsWith('/usr/lib/') && !name.startsWith('/System/Library/'));
   if (external.length) throw new Error(`Non-system dynamic dependencies cannot be bundled implicitly: ${external.join(', ')}`);
