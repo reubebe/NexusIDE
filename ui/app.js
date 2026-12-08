@@ -22,6 +22,7 @@ import { createTeams } from './teams.js';
 import { createBoard } from './board.js';
 import { createReview } from './review.js';
 import { createSandboxSettings } from './sandbox-settings.js';
+import { meterFrom, meterText } from './meter.js';
 const $ = id => document.getElementById(id);
 const initialToken = location.hash.slice(1);
 if (/^[a-f0-9]{64}$/.test(initialToken)) { sessionStorage.setItem('nexus-token', initialToken); history.replaceState(null, '', '/'); }
@@ -298,6 +299,13 @@ function render() {
   if ($('task-status').textContent !== activity.status) $('task-status').textContent = activity.status;
   $('task-status').dataset.status = job?.status || 'ready';
   $('task-evidence').textContent = activity.evidence;
+  // The meter for the current task: context, tokens, cost and time.
+  const meterState = job ? meterFrom(job.events) : null;
+  const meterLine = meterState ? meterText(job.status === 'running' ? meterState : { ...meterState, finishedAt: meterState.lastAt }, { running: job.status === 'running' }) : '';
+  if ($('task-meter').textContent !== meterLine) $('task-meter').textContent = meterLine;
+  $('task-meter').hidden = !meterLine;
+  if ($('inspector-meter').textContent !== meterLine) $('inspector-meter').textContent = meterLine;
+  $('inspector-meter').hidden = !meterLine;
   renderWhenChanged($('activity-timeline'), JSON.stringify(activity.actions), () => {
     $('activity-timeline').replaceChildren(...activity.actions.map(item => {
       const row = node('li'); row.dataset.outcome = item.outcome;

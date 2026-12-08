@@ -703,3 +703,4 @@ div.home-item:hover{background:transparent;border-color:transparent}
 .sandbox-file{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);min-width:0}
 .sandbox-file label.check{font-family:var(--font-code);overflow-wrap:anywhere}
 .diff-hunk{color:var(--muted)}
+.chat-meter,.task-meter{margin:2px 0 0;color:var(--muted);font-size:calc(12px * var(--text-scale));font-variant-numeric:tabular-nums}

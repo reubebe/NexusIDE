@@ -1,6 +1,7 @@
 // Conversation view. Everything is rendered with DOM text nodes: model output,
 // page titles and video metadata are untrusted text and never become markup.
 import { approvalSummary, commandScopeText } from './approvals.js';
+import { meterFrom, meterText } from './meter.js';
 
 /** Split a server-sent-events buffer into complete frames. */
 export function parseFrames(buffer) {
@@ -133,6 +134,9 @@ export function createChat({ api, token, notice, openRun, openTab, onThreads = (
   let stream = null, lastId = 0, epoch = null, reconnect = null, reconnectDelay = 1000, reloading = null;
   let focusTurn = null, pendingProfile = null, inspector = null, search = { providers: [], defaultProvider: 'wikipedia' };
   const drafts = new Map(), scrolls = new Map(), approvals = new Map(), activity = new Map(), rendered = new Map(), liveTexts = new Map(), deltaTurns = new Set();
+  // The meter for each running reply; its time ticks without redrawing the turn.
+  const meters = new Map();
+  setInterval(() => { for (const line of document.querySelectorAll('.chat-meter[data-turn]')) { const text = meterText(meters.get(line.dataset.turn)); if (text && line.textContent !== text) line.textContent = text; } }, 1000);
   const log = $('chat-log'), input = $('chat-input');
   const announce = text => { $('chat-live').textContent = ''; requestAnimationFrame(() => { $('chat-live').textContent = text; }); };
 
@@ -184,20 +188,21 @@ export function createChat({ api, token, notice, openRun, openTab, onThreads = (
     }
     for (const error of turn.parts?.filter(p => p.type === 'error') || []) article.append(node('p', error.text, 'chat-error'));
     if (turn.status === 'running') article.append(node('p', activity.get(turn.id) || 'Starting…', 'chat-activity'));
+    if (turn.status === 'running' && meters.has(turn.id)) { const meter = node('p', meterText(meters.get(turn.id)), 'chat-meter'); meter.dataset.turn = turn.id; article.append(meter); }
     for (const [id, approval] of approvals) if (approval.turnId === turn.id) article.append(approvalCard(id, approval));
     if (turn.role === 'assistant' && turn.status !== 'running') {
       const actions = node('div', undefined, 'chat-turn-actions');
       const counts = (turn.evidence || []).filter(e => !e.supersededBy).length, unverified = (turn.links || []).filter(l => l.status.startsWith('unverified')).length;
       actions.append(button(`Evidence (${counts} checked${unverified ? `, ${unverified} unverified` : ''})`, () => { focusTurn = turn.id; inspector = null; renderTurns(); renderEvidence(); $('chat-evidence-title').tabIndex = -1; $('chat-evidence-title').focus(); }, 'text-button'));
       if (turn.runId) actions.append(button('Run record', run(() => openRun(turn.runId)), 'text-button'));
-      if (turn.usage?.reported) actions.append(node('small', `${turn.usage.input} in · ${turn.usage.output} out tokens (provider-reported)`));
+      if (turn.usage?.reported) actions.append(node('small', `${turn.usage.input} in · ${turn.usage.output} out tokens (provider-reported)${Number.isFinite(turn.usage.estimatedCost) ? ` · about $${turn.usage.estimatedCost < 0.01 ? turn.usage.estimatedCost.toFixed(4) : turn.usage.estimatedCost.toFixed(2)}` : ''}`));
       article.append(actions);
     }
     if (turn.role === 'assistant' && turn.id === focusTurn) article.classList.add('focused');
     return article;
   }
   function signature(turn) {
-    return JSON.stringify([turn.status, turn.parts, turn.links, turn.evidence?.length, turn.proposals, liveTexts.get(turn.id)?.length || turn.live?.text?.length, activity.get(turn.id), [...approvals].filter(([, a]) => a.turnId === turn.id).map(([id]) => id), turn.id === focusTurn]);
+    return JSON.stringify([turn.status, turn.parts, turn.links, turn.evidence?.length, turn.proposals, liveTexts.get(turn.id)?.length || turn.live?.text?.length, activity.get(turn.id), JSON.stringify(meters.get(turn.id)?.totals), meters.get(turn.id)?.context?.chars, [...approvals].filter(([, a]) => a.turnId === turn.id).map(([id]) => id), turn.id === focusTurn]);
   }
   function renderTurns() {
     const stick = nearBottom();
@@ -595,11 +600,12 @@ export function createChat({ api, token, notice, openRun, openTab, onThreads = (
     if (event.type === 'turn') {
       const index = current.turns.findIndex(t => t.id === event.turn.id);
       if (index < 0) current.turns.push(event.turn); else current.turns[index] = event.turn;
-      if (event.turn.status !== 'running') { liveTexts.delete(event.turn.id); activity.delete(event.turn.id); deltaTurns.delete(event.turn.id); }
+      if (event.turn.status !== 'running') { liveTexts.delete(event.turn.id); activity.delete(event.turn.id); deltaTurns.delete(event.turn.id); meters.delete(event.turn.id); }
     } else if (event.type === 'thread') { Object.assign(current, event.thread); $('chat-title').textContent = current.title; renderThreads(); }
     else if (event.type === 'delta') { deltaTurns.add(event.turnId); liveTexts.set(event.turnId, (liveTexts.get(event.turnId) || '') + event.text); }
     else if (event.type === 'run') {
       const label = describeEvent(event.event); if (label) activity.set(event.turnId, label);
+      if (['model-request', 'model-response'].includes(event.event.type)) meters.set(event.turnId, meterFrom([event.event], meters.get(event.turnId)));
       if (event.event.type === 'text' && !deltaTurns.has(event.turnId)) liveTexts.set(event.turnId, [liveTexts.get(event.turnId), event.event.text].filter(Boolean).join('\n\n'));
     } else if (event.type === 'approval') { approvals.set(event.approval.id, { turnId: event.turnId, threadId: event.threadId, request: event.approval.request }); announce('Approval required in this conversation.'); }
     else if (event.type === 'approval-resolved') approvals.delete(event.approvalId);

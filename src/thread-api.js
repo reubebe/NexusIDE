@@ -34,6 +34,10 @@ const compact = event => {
   const out = { type, sequence, at, ...(name ? { name } : {}), ...(label ? { label: String(label).slice(0, 200) } : {}), ...(step ? { step } : {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(outcome ? { outcome } : {}),
     ...(allowed !== undefined ? { allowed } : {}), ...(action ? { action } : {}), ...(target ? { target: String(target).slice(0, 500) } : {}), ...(status ? { status } : {}), ...(callId ? { callId } : {}),
     ...(requiresApproval !== undefined ? { requiresApproval } : {}), ...(granted !== undefined ? { granted } : {}) };
+  const count = value => Number.isFinite(value) && value >= 0 ? value : 0;
+  if (event.context) out.context = { chars: count(event.context.chars), limit: count(event.context.limit) };
+  if (event.totals) out.totals = { input: count(event.totals.input), output: count(event.totals.output), reported: event.totals.reported !== false };
+  if (type === 'model-response') out.cost = Number.isFinite(event.cost) ? event.cost : null;
   if (type === 'text') out.text = String(event.text || '').slice(0, 4000);
   if (type === 'tool-result') out.content = String(event.content || '').slice(0, 1200);
   return out;

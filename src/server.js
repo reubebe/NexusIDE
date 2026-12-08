@@ -60,7 +60,7 @@ const publicAssets = new Map([
   ['/', ['ui/index.html', 'text/html']],
   ['/guide', ['ui/guide.html', 'text/html']],
   ['/user-guide.md', ['docs/user-guide.md', 'text/plain']],
-  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js', 'board.js', 'review.js', 'sandbox-settings.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
+  ...['app.js', 'chat.js', 'provider-keys.js', 'file-editor.js', 'agent-editor.js', 'render-cache.js', 'provider-picker.js', 'code-map.js', 'visualizations.js', 'spatial-view.js', 'terminal-view.js', 'cli-accounts.js', 'motion.js', 'studio.js', 'coordination.js', 'foundry.js', 'workbench.js', 'approvals.js', 'appearance.js', 'themes.js', 'shell.js', 'home.js', 'teams.js', 'board.js', 'review.js', 'sandbox-settings.js', 'meter.js'].map(name => ['/' + name, ['ui/' + name, 'text/javascript']]),
   ['/vendor/xterm.mjs', ['node_modules/@xterm/xterm/lib/xterm.mjs', 'text/javascript']],
   ['/vendor/addon-fit.mjs', ['node_modules/@xterm/addon-fit/lib/addon-fit.mjs', 'text/javascript']],
   ['/vendor/xterm.css', ['node_modules/@xterm/xterm/css/xterm.css', 'text/css']],
@@ -130,8 +130,8 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
     const details = (job.stepDetails ||= {}), step = (details[event.step] ||= { input: 0, output: 0, usageReported: true });
     step.lastAt = event.at || new Date().toISOString();
     if (event.type === 'step-start') step.startedAt = step.lastAt;
-    if (event.type === 'model-request') { step.provider = event.provider; step.model = event.model; }
-    if (event.type === 'model-response') { if (event.usage) { step.input += event.usage.input; step.output += event.usage.output; } else step.usageReported = false; }
+    if (event.type === 'model-request') { step.provider = event.provider; step.model = event.model; if (event.context) step.context = event.context; }
+    if (event.type === 'model-response') { if (event.usage) { step.input += event.usage.input; step.output += event.usage.output; } else step.usageReported = false; if (event.cost !== undefined) step.cost = event.cost; }
     if (event.type === 'step-finish') {
       step.finishedAt = step.lastAt; step.status = event.status;
       // The run record's totals are exact; prefer them over the running sum.

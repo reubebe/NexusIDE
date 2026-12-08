@@ -85,3 +85,15 @@ test('team step details show recorded model, tokens and time, and leave out what
   assert.equal(stepDetailText({ model: 'gpt-x', input: 0, output: 0, usageReported: false }, 'completed', now), 'gpt-x · usage not reported');
   assert.equal(stepDetailText(undefined, 'queued', now), '');
 });
+
+test('the run meter shows context, tokens, cost and time from recorded events only', async () => {
+  const { meterFrom, meterText } = await import('../ui/meter.js');
+  const meter = meterFrom([
+    { type: 'model-request', at: '2026-12-08T10:00:00.000Z', context: { chars: 19200, limit: 160000 } },
+    { type: 'model-response', at: '2026-12-08T10:00:20.000Z', totals: { input: 1000, output: 284, reported: true }, cost: 0.0021 },
+  ]);
+  assert.equal(meterText(meter, { now: Date.parse('2026-12-08T10:00:42.000Z') }), 'Context 12% (19k of 160k characters) · 1,284 tokens · about $0.0021 · 42 s so far');
+  assert.equal(meterText({ ...meter, finishedAt: meter.lastAt }, { running: false }), 'Context 12% (19k of 160k characters) · 1,284 tokens · about $0.0021 · 20 s');
+  assert.equal(meterText(meterFrom([{ type: 'model-response', at: '2026-12-08T10:00:00.000Z', totals: { input: 0, output: 0, reported: false }, cost: null }]), { now: Date.parse('2026-12-08T10:00:05.000Z') }), 'Tokens not reported · 5 s so far');
+  assert.equal(meterText(undefined), '');
+});

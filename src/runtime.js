@@ -99,10 +99,12 @@ export async function runAgent({ root, stateRoot = root, agent, task, provider, 
     if (agent.memory && (await loadConfig(stateRoot)).embeddings) tools.push({ name: 'search_memory_semantic', description: 'Search the prebuilt local semantic memory index. Sends the query to the configured local embedding service after approval. Only project notes and this agent’s notes are returned.', parameters: object({ query: { type: 'string' } }) });
     for (let step = 0; step < maxSteps; step++) {
       signal?.throwIfAborted();
-      if (JSON.stringify(messages).length > maxContextChars) throw new Error('Context limit reached. Start a continuation run or narrow the task.');
+      const contextChars = JSON.stringify(messages).length;
+      if (contextChars > maxContextChars) throw new Error('Context limit reached. Start a continuation run or narrow the task.');
       budget.reserve();
       record.budget = budget.snapshot();
-      emit({ type: 'model-request', step: step + 1, provider: provider.name, model: provider.model });
+      // The meter: how full the context is before each request.
+      emit({ type: 'model-request', step: step + 1, provider: provider.name, model: provider.model, context: { chars: contextChars, limit: maxContextChars } });
       await save();
       let reply;
       try { reply = await provider.complete(messages, tools, { signal, ...(onDelta && provider.streaming ? { onText: text => onDelta({ step: step + 1, text }) } : {}) }); }
@@ -119,7 +121,8 @@ export async function runAgent({ root, stateRoot = root, agent, task, provider, 
       record.usage.estimatedCost = record.usage.reported && Number.isFinite(provider.rates?.input) && Number.isFinite(provider.rates?.output) ? (record.usage.input * provider.rates.input + record.usage.output * provider.rates.output) / 1000000 : null;
       budget.record(reply.usage, reply.usageReported); record.budget = budget.snapshot();
       signal?.throwIfAborted();
-      emit({ type: 'model-response', step: step + 1, ...(reply.usage && reply.usageReported !== false ? { usage: { input: reply.usage.input || 0, output: reply.usage.output || 0 } } : { usageReported: false }) });
+      emit({ type: 'model-response', step: step + 1, ...(reply.usage && reply.usageReported !== false ? { usage: { input: reply.usage.input || 0, output: reply.usage.output || 0 } } : { usageReported: false }),
+        totals: { input: record.usage.input, output: record.usage.output, reported: record.usage.reported !== false }, cost: record.usage.estimatedCost ?? null });
       messages.push({ role: 'assistant', content: reply.text, calls: reply.calls, ...(reply.raw ? { raw: reply.raw } : {}) });
       if (reply.text) emit({ type: 'text', text: reply.text });
       budget.check();

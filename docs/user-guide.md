@@ -980,6 +980,10 @@ long it has been quiet. Steps whose provider does not report usage say
 **usage not reported** rather than showing an estimate. The same model, usage and
 timing are saved with each step in the team's run record.
 
+The same meter appears under a reply while it is being written in Chat, in the Tasks
+view and in the inspector's **Current task** panel: how full the context is, tokens
+so far, estimated cost (only when the profile has token prices) and elapsed time.
+
 ### 5.9 Track work on the Task board
 
 **Task board** has six lanes: **To do**, **In progress**, **Blocked**,

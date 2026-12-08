@@ -47,8 +47,10 @@ export function stepDetailText(detail, state, now = Date.now()) {
   if (!detail) return '';
   const parts = [], tokens = (detail.input || 0) + (detail.output || 0);
   if (detail.model) parts.push(detail.model);
+  if (detail.context?.limit && state === 'running') parts.push(`context ${Math.min(100, Math.round(detail.context.chars / detail.context.limit * 100))}%`);
   if (tokens) parts.push(`${tokens.toLocaleString('en')} tokens${state === 'running' ? ' so far' : ''}`);
   else if (detail.usageReported === false) parts.push('usage not reported');
+  if (Number.isFinite(detail.cost)) parts.push(`about $${detail.cost < 0.01 ? detail.cost.toFixed(4) : detail.cost.toFixed(2)}`);
   if (detail.startedAt) {
     const started = Date.parse(detail.startedAt), ended = detail.finishedAt ? Date.parse(detail.finishedAt) : now;
     if (Number.isFinite(started) && Number.isFinite(ended)) parts.push(state === 'running' ? `running ${duration(ended - started)}` : duration(ended - started));

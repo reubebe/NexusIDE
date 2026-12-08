@@ -274,7 +274,7 @@
           </section>
           <section class="workflow-section activity-section">
             <header class="section-heading"><span>02</span><div><h2>Task activity</h2><p>Follow model requests, tool use, approvals, and the final response.</p></div><button id="cancel" class="text-button">Cancel task</button></header>
-            <p id="task-status" class="task-status" role="status" aria-atomic="true" tabindex="-1">Ready to start</p>
+            <p id="task-status" class="task-status" role="status" aria-atomic="true" tabindex="-1">Ready to start</p><p id="task-meter" class="task-meter" hidden></p>
             <p id="task-evidence" class="helper">Tool results and validation evidence will appear as the task runs.</p>
             <ol id="activity-timeline" class="activity-timeline" aria-label="Recent task activity"></ol>
             <details class="activity-details"><summary>Full activity and model responses</summary><pre id="activity">Ready. Start an offline task to explore the workspace.</pre></details>
@@ -576,7 +576,7 @@
             <p id="inspector-approval-status" class="helper" role="status" aria-atomic="true"></p><p id="inspector-approvals-empty" class="helper">No actions are waiting for approval.</p><button id="inspector-review" type="button" class="text-button" hidden>Go to the first request</button>
             <div id="inspector-approvals" class="inspector-approvals"></div>
             <h2 class="inspector-heading">Current task</h2>
-            <p id="inspector-job-status" class="inspector-meta">No task has run in this session.</p>
+            <p id="inspector-job-status" class="inspector-meta">No task has run in this session.</p><p id="inspector-meter" class="task-meter" hidden></p>
             <ol id="inspector-events" class="inspector-events"></ol>
             <p id="inspector-evidence" class="helper"></p>
           </section>
