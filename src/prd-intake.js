@@ -132,6 +132,8 @@ export function finalizeCandidates(text, { tasks: proposed, questions }, existin
     if (!task.title || task.title.length > BOARD_LIMITS.title) task.problems.push('The title is missing or longer than 200 characters.');
     if (task.acceptance.length > BOARD_LIMITS.checks) { task.acceptance = task.acceptance.slice(0, BOARD_LIMITS.checks); task.problems.push(`Only ${BOARD_LIMITS.checks} acceptance checks fit on a card.`); }
     task.acceptance = task.acceptance.map(a => a.slice(0, BOARD_LIMITS.checkText));
+    // Checks the document does not state word for word are marked for the person to judge.
+    task.uncitedChecks = task.acceptance.filter(check => !locateQuote(text, check));
     const lines = task.anchor.lines || locateQuote(text, task.anchor.quote);
     task.anchor = { quote: task.anchor.quote, lines: lines || null, found: Boolean(lines) };
     if (!task.anchor.found) task.problems.push('Its quote is not in the document, so where it came from cannot be checked.');
@@ -199,6 +201,8 @@ export async function previewRequirements(root, input, { signal, accountHome, pr
   const existing = await listBoardTasks(root, human);
   const checked = finalizeCandidates(text, candidates, existing);
   const lines = text.split(/\r?\n/);
+  // Heading checks are the document's own lines; only model-written checks are tested.
+  if (method === 'headings') for (const task of checked.tasks) task.uncitedChecks = [];
   for (const task of checked.tasks) task.excerpt = task.anchor.lines ? lines.slice(task.anchor.lines[0] - 1, Math.min(task.anchor.lines[1], task.anchor.lines[0] + 5)).join('\n').slice(0, 600) : '';
   const record = { version: 1, id: randomUUID(), created: new Date().toISOString(), status: 'preview', method, model, document: { name, digest: createHash('sha256').update(text).digest('hex'), characters: text.length, lines: lines.length }, ...checked };
   await writeState(root, 'requirements', `${record.id}.json`, record, { exclusive: true });

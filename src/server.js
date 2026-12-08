@@ -2,7 +2,7 @@ import { acquireWebSource, listWebSources, removeWebSource } from './web-sources
 import { createSkillDraft, generateSkillDraft, discoverSkills, planSkillSelection, listSkillDrafts, publishSkillDraft, revokeSkillDraft } from './skill-foundry.js';
 import { renderAnimation, exportComparison, readMotionMedia } from './motion.js';
 import { studioCapabilities, importStudioAsset, listStudioAssets, readStudioAsset, readStudioPreview, planStudioEdit, executeStudioPlan, studioHistory, removeStudioAsset, cleanupStudioScratch, recoverStudioJob } from './studio.js';
-import { boardOverview, createBoardTask, updateBoardTask } from './task-board.js';
+import { boardOverview, boardTaskPrompt, createBoardTask, getBoardTask, startBoardTask, updateBoardTask } from './task-board.js';
 import { commitRequirements, previewRequirements, readRequirements } from './prd-intake.js';
 import { applySandboxChanges, discardSandboxChanges, sandboxChangeDetail, sandboxStatus, saveSandboxSetting } from './sandbox-changes.js';
 import { addReviewNote, beginPlanRevision, decidePlan, finishPlanRevision, markPlanRun, mergeDetail, mergeReviewed, removeReviewNote, requestTaskChanges, reviewInbox, reviewedPlanFor } from './review-center.js';
@@ -540,6 +540,15 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
       if (req.method === 'POST' && (pathname === '/api/run' || pathname === '/api/memory/distill')) {
         const data = await body(req);
         const distill = pathname === '/api/memory/distill';
+        // Running a board card: the agent's task comes from the card, never from the page.
+        let boardCard = null;
+        if (!distill && data.boardTask !== undefined) {
+          if (typeof data.agent !== 'string' || data.team !== undefined || data.agents !== undefined) throw new Error('Run a card with one agent.');
+          await loadAgent(root, data.agent);
+          if ([...jobs.values()].some(j => j.status === 'running')) throw Object.assign(new Error('Wait for or cancel the active dashboard task.'), { status: 409 });
+          boardCard = await startBoardTask(root, data.boardTask, data.agent);
+          data.task = boardTaskPrompt(boardCard);
+        }
         if (!distill && (typeof data.task !== 'string' || !data.task.trim() || data.task.length > 30000)) throw new Error('Provide a task under 30000 characters.');
         const reviewedPlan = data.reviewedPlan === undefined || distill ? null : await reviewedPlanFor(root, data.reviewedPlan, data.team);
         const job = await launchJob('task', async ({ id, job, controller, approve }) => {
@@ -577,7 +586,15 @@ export async function startServer({ root, port = 4317, accountHome, preferencesH
           const provider = await routeProvider(root, agent, { demo: data.demo === true, accountHome });
           const config = await loadConfig(root);
           const workspace = data.worktree ? await resolveWorktree(root, data.worktree) : root;
-          return { execute: () => runAgent({ ...options, root: workspace, stateRoot: root, agent, provider, resume: data.resume, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000 }) };
+          const execution = () => runAgent({ ...options, root: workspace, stateRoot: root, agent, provider, resume: data.resume, maxSteps: config.limits?.maxSteps || 20, maxContextChars: config.limits?.maxContextChars || 160000 });
+          // A card's run is linked to the card when it finishes, so its report is one click away.
+          if (boardCard) return { execute: () => execution().then(async run => {
+            const human = { kind: 'human', id: 'local-user' };
+            const fresh = await getBoardTask(root, boardCard.id, human).catch(() => null);
+            if (fresh && fresh.runId !== run.id) await updateBoardTask(root, boardCard.id, { revision: fresh.revision, runId: run.id }, human).catch(() => {});
+            return run;
+          }) };
+          return { execute: execution };
         });
         if (reviewedPlan) await decidePlan(root, reviewedPlan.id, 'accepted', { job: job.id });
         else if (!distill && typeof data.team === 'string') await markPlanRun(root, data.team, { job: job.id, via: 'tasks' }).catch(() => {});

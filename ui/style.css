@@ -704,3 +704,4 @@ div.home-item:hover{background:transparent;border-color:transparent}
 .sandbox-file label.check{font-family:var(--font-code);overflow-wrap:anywhere}
 .diff-hunk{color:var(--muted)}
 .chat-meter,.task-meter{margin:2px 0 0;color:var(--muted);font-size:calc(12px * var(--text-scale));font-variant-numeric:tabular-nums}
+.check-uncited{margin-left:6px;padding:0 6px;border:1px solid var(--warning-line);border-radius:999px;background:var(--warning-bg);color:var(--ink);font-size:calc(11px * var(--text-scale))}

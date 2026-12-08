@@ -122,7 +122,7 @@ test('a commit that fails part way removes the cards it made and can be retried'
 test('model reading checks every quote, maps dependency keys and records usage; the demo is refused', async t => {
   const root = await project(t);
   const reply = { tasks: [
-    { key: 'schema', title: 'Design the order schema', description: 'Orders and totals.', acceptance: ['Totals use integer cents'], dependsOn: [], priority: 'high', estimate: '', quote: 'Store orders with line items and totals.' },
+    { key: 'schema', title: 'Design the order schema', description: 'Orders and totals.', acceptance: ['Totals use integer cents', 'Works offline'], dependsOn: [], priority: 'high', estimate: '', quote: 'Store orders with line items and totals.' },
     { key: 'api', title: 'Payments API', description: 'Charge cards.', acceptance: [], dependsOn: ['schema'], priority: 'normal', estimate: '3 days', quote: 'Charge cards through the provider.' },
     { key: 'mobile', title: 'Mobile app', description: 'Invented.', acceptance: [], dependsOn: ['ghost'], priority: 'normal', estimate: '', quote: 'Ship a native mobile app' },
   ], questions: ['Which provider handles refunds?'] };
@@ -135,6 +135,7 @@ test('model reading checks every quote, maps dependency keys and records usage; 
   const [schema, api, mobile] = preview.tasks;
   assert.deepEqual(schema.anchor, { quote: 'Store orders with line items and totals.', lines: [9, 9], found: true });
   assert.equal(api.estimate, '3 days');
+  assert.deepEqual(schema.uncitedChecks, ['Works offline'], 'a check the document never states is marked');
   assert.deepEqual(api.dependsOn, [schema.key]);
   assert.equal(mobile.selectable, false);
   assert.match(mobile.problems.join(' '), /quote is not in the document/);

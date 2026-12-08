@@ -22,7 +22,7 @@ export function statusMoves(status) {
   }[status] || [];
 }
 
-export function createBoard({ api, notice, openRun, agents }) {
+export function createBoard({ api, notice, openRun, agents, followJob = () => {} }) {
   const $ = id => document.getElementById(id);
   const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = text; if (className) n.className = className; return n; };
   const button = (text, onclick, { className = 'secondary', focus } = {}) => { const b = node('button', text, className); b.type = 'button'; b.onclick = onclick; if (focus) b.dataset.focusKey = focus; return b; };
@@ -172,6 +172,21 @@ export function createBoard({ api, notice, openRun, agents }) {
     waits.append(options, button('Save what it waits on', act(() => update(task, { dependsOn: [...options.querySelectorAll('input:checked')].map(i => i.value) }, `Saved what “${task.title}” waits on.`)), { focus: `${task.id}:waits` }));
     body.append(waits);
 
+    // Hand the card to an agent: it gets the card's text and checks, and the run is linked when it ends.
+    if (['todo', 'doing', 'blocked'].includes(task.status) && agents().length) {
+      const runWith = node('div', undefined, 'board-run');
+      runWith.append(node('h4', 'Run with an agent'));
+      const pick = node('select'); pick.setAttribute('aria-label', `Agent to run ${task.title}`); pick.dataset.focusKey = `${task.id}:run-agent`;
+      pick.append(...agents().map(a => new Option(a.name, a.name)));
+      if (task.ownerKind === 'agent' && agents().some(a => a.name === task.owner)) pick.value = task.owner;
+      const demo = node('label', undefined, 'check'), demoBox = node('input'); demoBox.type = 'checkbox';
+      demo.append(demoBox, node('span', 'Offline demo (scripted, not live AI)'));
+      runWith.append(pick, button('Run', act(async () => {
+        const started = await api('run', 'POST', { agent: pick.value, boardTask: task.id, demo: demoBox.checked, task: '' });
+        sheet().close(); await load(); say(`${pick.value} is working on “${task.title}”. Follow it in Tasks.`); followJob(started.id);
+      }), { className: 'primary', focus: `${task.id}:run` }), demo);
+      body.append(runWith);
+    }
     // Linked run and comments.
     const run = node('div', undefined, 'board-run');
     run.append(node('h4', 'Linked run'));
@@ -273,7 +288,12 @@ export function createBoard({ api, notice, openRun, agents }) {
       if (task.anchor.lines) meta.push(`Lines ${task.anchor.lines[0]}–${task.anchor.lines[1]}`);
       if (meta.length) li.append(node('p', meta.join(' · '), 'helper'));
       if (task.description) li.append(node('p', task.description));
-      if (task.acceptance.length) { const checks = node('ul', undefined, 'intake-checks'); checks.append(...task.acceptance.map(a => node('li', a))); li.append(node('h4', 'Acceptance checks'), checks); }
+      if (task.acceptance.length) {
+        const checks = node('ul', undefined, 'intake-checks'), uncited = new Set(task.uncitedChecks || []);
+        for (const check of task.acceptance) { const item = node('li', check); if (uncited.has(check)) item.append(node('span', ' Not in the document', 'check-uncited')); checks.append(item); }
+        li.append(node('h4', 'Acceptance checks'), checks);
+        if (uncited.size) li.append(node('p', `${uncited.size === task.acceptance.length ? 'None of these checks appear' : `${uncited.size} of ${task.acceptance.length} checks do not appear`} word for word in the document. Keep them only if you agree; you can remove them from the card later.`, 'helper'));
+      }
       if (task.duplicateOf) li.append(node('p', `Already on the board as “${task.duplicateOf.title}” (${LABEL[task.duplicateOf.status] || task.duplicateOf.status}).`, 'form-error'));
       for (const problem of task.problems) li.append(node('p', problem, 'form-error'));
       if (task.excerpt) { const source = node('details'); source.append(node('summary', 'Source lines'), node('pre', task.excerpt, 'intake-excerpt')); li.append(source); }

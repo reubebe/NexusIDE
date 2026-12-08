@@ -1001,6 +1001,13 @@ and the tasks it waits on. Select a card's title to open it.
 Agents use the same rules through their board tools, so an agent cannot accept its
 own work or start a task out of order.
 
+To hand a card to an agent, open it and use **Run with an agent**: choose the agent
+and select **Run**. The card is assigned to that agent and moves to In progress, and
+the agent is given the card's title, description and acceptance checks. It is asked
+to send the card for review with a comment on how each check is met when it finishes.
+Its actions still ask for your approval, and the run is linked to the card when it
+ends.
+
 ![The Task board in the Nordic Light theme: lanes for To do, In progress, Blocked and Awaiting review. A high-priority card shows two acceptance checks; another card waits on it; a blocked card shows its reason.](assets/guide/task-board.png)
 
 ### 5.10 Import a requirements document
@@ -1022,8 +1029,10 @@ board, a quote that cannot be found) cannot be ticked. Ticking a task also ticks
 it waits on. **Add … tasks to the board** adds them once, in dependency order; if
 anything fails part way, the tasks it made are removed.
 
-A model can add checks or a priority the document does not state; the preview says
-so. Read each task against its source lines before adding it.
+A model can add checks or a priority the document does not state. When reading with a
+model, each acceptance check is looked up in the document, and any check that is not
+there word for word is marked **Not in the document**. Read each task against its
+source lines before adding it.
 
 ### 5.11 Decide in Review
 

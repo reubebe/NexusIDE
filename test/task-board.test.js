@@ -92,3 +92,32 @@ test('humans can edit titles and checks; imported cards can be removed after a f
   await removeNewBoardTasks(root, [task.id]);
   assert.equal((await listBoardTasks(root, human)).length, 0);
 });
+
+test('running a card with an agent assigns it, starts it from the card text, and links the run', async t => {
+  const root = await board(t);
+  const { startServer } = await import('../src/server.js');
+  const { boardTaskPrompt } = await import('../src/task-board.js');
+  const card = await createBoardTask(root, { title: 'Write the README', description: 'Explain setup.', agentEligible: false, checklist: ['Covers install'] }, human);
+  assert.match(boardTaskPrompt(card), /Card: Write the README \(id [0-9a-f-]{36}\)\n\nExplain setup\.\n\nAcceptance checks \(the person ticks these before accepting\):\n- Covers install\n\nDo the work\./);
+  const app = await startServer({ root, port: 0 });
+  t.after(() => app.close());
+  const origin = new URL(app.url).origin, headers = { authorization: `Bearer ${app.token}`, 'content-type': 'application/json' };
+  const post = async data => { const r = await fetch(origin + '/api/run', { method: 'POST', headers, body: JSON.stringify(data) }); return { status: r.status, body: await r.json() }; };
+  const started = await post({ agent: 'coder', boardTask: card.id, demo: true, task: 'ignored text from the page' });
+  assert.equal(started.status, 202);
+  let job;
+  for (let i = 0; i < 100; i++) { const state = await (await fetch(origin + '/api/state', { headers })).json(); job = state.jobs.find(j => j.id === started.body.id); if (job.status !== 'running') break; await new Promise(r => setTimeout(r, 50)); }
+  assert.equal(job.status, 'completed');
+  const after = await getBoardTask(root, card.id, human);
+  assert.deepEqual([after.owner, after.ownerKind, after.agentEligible, after.status], ['coder', 'agent', true, 'doing']);
+  assert.equal(after.runId, job.result, 'the finished run is linked to the card');
+  const run = JSON.parse(await (await fetch(origin + '/api/runs/' + job.result, { headers })).text());
+  assert.match(run.messages.find(m => m.role === 'user').content, /^You are working on a card from the project's task board\.\nCard: Write the README/);
+  const accepted = await createBoardTask(root, { title: 'Done already', description: '', agentEligible: true }, human);
+  await updateBoardTask(root, accepted.id, { revision: 1, status: 'done' }, human);
+  assert.match((await post({ agent: 'coder', boardTask: accepted.id, demo: true })).body.error, /accepted or archived/);
+  const first = await createBoardTask(root, { title: 'First', description: '', agentEligible: true }, human);
+  const second = await createBoardTask(root, { title: 'Second', description: '', agentEligible: true, dependsOn: [first.id] }, human);
+  assert.match((await post({ agent: 'coder', boardTask: second.id, demo: true })).body.error, /Waiting on "First"/);
+  assert.match((await post({ team: 'x', boardTask: second.id, demo: true })).body.error, /one agent/);
+});

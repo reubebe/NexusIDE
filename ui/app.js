@@ -223,7 +223,7 @@ function renderInspector(job, activity) {
 const coordination = createCoordination({api,openRun:openRunRecord,notice:message=>{$('notice').textContent=message;},handoff:task=>{$('task').value=task;showTab('workspace');$('task').focus();}});
 const sandboxSettings = createSandboxSettings({ api });
 // Task board and Review Center.
-const board = createBoard({ api, notice: message => { $('notice').textContent = message; }, openRun: openRunRecord, agents: () => state?.agents || [] });
+const board = createBoard({ api, notice: message => { $('notice').textContent = message; }, openRun: openRunRecord, agents: () => state?.agents || [], followJob: id => { activeJob = id; showTab('workspace'); refresh().catch(error => { $('notice').textContent = error.message; }); } });
 const review = createReview({ api, notice: message => { $('notice').textContent = message; }, decideApproval, openRun: openRunRecord,
   runPlan: async plan => { const result = await api('run', 'POST', { team: plan.name, task: plan.task, demo: plan.demo, allowCommands: false, reviewedPlan: plan.id }); activeJob = result.id; showTab('workspace'); await refresh(); },
   followJob: id => { activeJob = id; showTab('workspace'); refresh().catch(error => { $('notice').textContent = error.message; }); },

@@ -176,3 +176,19 @@ export async function boardOverview(root) {
   const withWaits = tasks.map(task => ({ ...task, waitingOn: task.dependsOn.map(id => byId.get(id)).filter(dep => dep && dep.status !== 'done').map(({ id, title, status }) => ({ id, title, status })) }));
   return { tasks: withWaits, runs: await recentState(root, 'runs', 30, { summary: true }), workflows: await recentState(root, 'workflows', 30, { summary: true }) };
 }
+
+/** What an agent is told when a card is run with it: the card's own words and what to do when done. */
+export function boardTaskPrompt(task) {
+  const checks = task.checklist.length ? `\nAcceptance checks (the person ticks these before accepting):\n${task.checklist.map(check => `- ${check.text}`).join('\n')}` : '';
+  return `You are working on a card from the project's task board.\nCard: ${task.title} (id ${task.id})\n${task.description ? `\n${task.description}\n` : ''}${checks}\n\nDo the work. When you have finished, use update_board_task on this card to send it for review: status "review", with a comment saying what you did and how each check is met. If you are blocked, set status "blocked" with the reason. Do not mark it accepted; only the person does that.`.slice(0, 30000);
+}
+
+/** Assigns a card to an agent and starts it; refuses cards that are finished or still waiting on others. */
+export async function startBoardTask(root, id, agentName) {
+  const human = { kind: 'human', id: 'local-user' };
+  const task = await getBoardTask(root, id, human);
+  if (['done', 'archived'].includes(task.status)) throw new Error('This card is accepted or archived. Reopen it first.');
+  if (task.status === 'review') throw new Error('This card is waiting for your review. Accept it or send it back first.');
+  const changes = { revision: task.revision, owner: agentName, ...(task.status !== 'doing' ? { status: 'doing' } : {}) };
+  return updateBoardTask(root, id, changes, human);
+}

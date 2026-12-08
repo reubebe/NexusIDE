@@ -371,5 +371,21 @@ await s.connect(new StdioServerTransport());
   await evaluate(`{ document.querySelector('input[name="sandbox-mode"][value="host"]').click(); document.getElementById('sandbox-form').requestSubmit(); }`);
   await until(`document.getElementById('sandbox-status').textContent === 'Agent commands now run on this computer.' && document.getElementById('sandbox-image-field').hidden`);
   checks.push('sandbox-setting-labelled-saved-and-changed-back');
+
+  // A card is run with an agent from its dialog; the run is linked to the card.
+  await evaluate(`document.querySelector('[data-tab="board"]').click()`);
+  const runCard = `[...document.querySelectorAll('.board-card')].find(c => c.querySelector('h3').textContent === 'Audit the importer')`;
+  await until(`!!(${runCard})`);
+  await evaluate(`(${runCard}).querySelector('.board-card-open').click()`);
+  await until(`document.getElementById('board-task').open && !!document.querySelector('#board-task select[aria-label^="Agent to run"]')`);
+  await evaluate(`{ const s = document.querySelector('#board-task select[aria-label^="Agent to run"]'); s.value = 'coder'; const demo = [...document.querySelectorAll('#board-task label.check')].find(l => l.textContent.includes('Offline demo')).querySelector('input'); demo.checked = true; [...document.querySelectorAll('#board-task button')].find(b => b.textContent === 'Run').click(); }`);
+  await until(`!document.getElementById('workspace').hidden`);
+  await until(`document.getElementById('task-status').textContent.startsWith('Execution finished')`);
+  await evaluate(`document.querySelector('[data-tab="board"]').click()`);
+  await until(`(${runCard})?.querySelector('.board-meta')?.textContent.includes('Assigned to coder')`);
+  await evaluate(`(${runCard}).querySelector('.board-card-open').click()`);
+  await until(`document.getElementById('board-task').open && [...document.querySelectorAll('#board-task button')].some(b => b.textContent === 'Open linked run')`);
+  await evaluate(`document.getElementById('board-task-close').click()`);
+  checks.push('board-card-run-with-an-agent-and-linked');
   return checks;
 }
